@@ -1,61 +1,90 @@
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { BlurView } from "expo-blur";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from 'expo-router';
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  Search,
+  Trash2,
+  Zap
+} from "lucide-react-native";
 import React, { useState } from 'react';
 import {
-    FlatList,
-    Image,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View
+  Dimensions,
+  FlatList,
+  Image,
+  Pressable,
+  Text,
+  TextInput,
+  View
 } from 'react-native';
+import Animated, {
+  FadeInDown,
+  Layout
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+const { width } = Dimensions.get('window');
+
+// Mock Data with more "Tech" fields
+const historyItems = [
+  {
+    id: 'LOG-8821',
+    title: 'Overhead Power Grid',
+    category: 'Energy',
+    date: '2h ago',
+    thumbnail: 'https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?q=80&w=400&auto=format&fit=crop',
+    efficiency: 68,
+    status: 'Critical',
+    color: '#ef4444' // Red
+  },
+  {
+    id: 'LOG-8820',
+    title: 'Traffic Signal Node',
+    category: 'Transport',
+    date: 'Yesterday',
+    thumbnail: 'https://images.unsplash.com/photo-1545147986-a9d6f210df77?q=80&w=400&auto=format&fit=crop',
+    efficiency: 72,
+    status: 'Stable',
+    color: '#eab308' // Yellow
+  },
+  {
+    id: 'LOG-8819',
+    title: 'Waste Mgmt Unit',
+    category: 'Environment',
+    date: '3d ago',
+    thumbnail: 'https://images.unsplash.com/photo-1532996122724-e3c354a0b15b?q=80&w=400&auto=format&fit=crop',
+    efficiency: 94,
+    status: 'Optimal',
+    color: '#22c55e' // Green
+  },
+  {
+    id: 'LOG-8818',
+    title: 'Solar Array Sector 4',
+    category: 'Energy',
+    date: '4d ago',
+    thumbnail: 'https://images.unsplash.com/photo-1509391366360-2e959784a276?q=80&w=400&auto=format&fit=crop',
+    efficiency: 89,
+    status: 'Optimal',
+    color: '#22c55e'
+  },
+];
+
+const filters = [
+  { id: 'all', label: 'All Logs' },
+  { id: 'energy', label: 'Energy' },
+  { id: 'transport', label: 'Transport' },
+  { id: 'environment', label: 'Eco' }
+];
 
 export default function HistoryScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState('all');
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
   const router = useRouter();
   const insets = useSafeAreaInsets();
-
-  const filters = [
-    { id: 'all', label: 'All' },
-    { id: 'energy', label: 'Energy' },
-    { id: 'transport', label: 'Transport' },
-    { id: 'environment', label: 'Environment' }
-  ];
-
-  const historyItems = [
-    {
-      id: '1',
-      title: 'Overhead Power Lines',
-      category: 'Energy',
-      date: '2 hours ago',
-      thumbnail: 'https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?q=80&w=400&auto=format&fit=crop',
-      efficiency: 68,
-      status: 'High Risk'
-    },
-    {
-      id: '2',
-      title: 'Traffic Signal System',
-      category: 'Transport',
-      date: 'Yesterday',
-      thumbnail: 'https://images.unsplash.com/photo-1545147986-a9d6f210df77?q=80&w=400&auto=format&fit=crop',
-      efficiency: 72,
-      status: 'Medium Risk'
-    },
-    {
-      id: '3',
-      title: 'Waste Collection Bins',
-      category: 'Environment',
-      date: '3 days ago',
-      thumbnail: 'https://images.unsplash.com/photo-1532996122724-e3c354a0b15b?q=80&w=400&auto=format&fit=crop',
-      efficiency: 45,
-      status: 'High Risk'
-    },
-  ];
 
   const filteredItems = historyItems.filter(item => {
     const matchesFilter = activeFilter === 'all' || item.category.toLowerCase() === activeFilter;
@@ -63,132 +92,166 @@ export default function HistoryScreen() {
     return matchesFilter && matchesSearch;
   });
 
-  const renderItem = ({ item }: { item: typeof historyItems[0] }) => (
-    <Pressable 
-      onPress={() => router.push('/results')}
-      className="bg-zinc-900/50 rounded-2xl mb-4 overflow-hidden border border-zinc-800 flex-row"
+  const HistoryCard = ({ item, index }: { item: typeof historyItems[0], index: number }) => (
+    <Animated.View 
+      entering={FadeInDown.delay(index * 100).springify()} 
+      layout={Layout.springify()}
+      className="mb-4"
     >
-      <Image 
-        source={{ uri: item.thumbnail }} 
-        className="w-32 h-28" 
-        style={{ resizeMode: 'cover' }} 
-      />
-      
-      {/* FIXED: Changed <div> to <View> */}
-      <View className="flex-1 p-3 justify-between">
-        <View>
-          <View className="bg-yellow-500/10 self-start px-2 py-0.5 rounded-full mb-1">
-            <Text className="text-yellow-500 text-[10px] font-bold">
-              {item.category}
-            </Text>
-          </View>
-          <Text className="text-white font-bold text-sm" numberOfLines={2}>
-            {item.title}
-          </Text>
-        </View>
+      <Pressable 
+        onPress={() => router.push('/results')}
+        className="bg-zinc-900 border border-white/5 rounded-[24px] overflow-hidden shadow-sm"
+      >
+        <View className="flex-row">
+           {/* Image Section */}
+           <View className="w-28 h-28 relative">
+              <Image 
+                source={{ uri: item.thumbnail }} 
+                className="w-full h-full"
+                style={{ resizeMode: 'cover' }} 
+              />
+              <View className="absolute inset-0 bg-black/20" />
+              {/* Status Indicator on Image */}
+              <View className="absolute bottom-2 left-2 bg-black/60 px-2 py-1 rounded-md border border-white/10 backdrop-blur-md">
+                 <Text className="text-[10px] text-white font-bold">{item.category}</Text>
+              </View>
+           </View>
 
-        <View className="flex-row justify-between items-center">
-          <Text className="text-zinc-500 text-[10px]">{item.date}</Text>
-          <Text className={`text-[11px] font-bold ${
-            item.status === 'High Risk' ? 'text-red-500' : 'text-green-500'
-          }`}>
-            {item.efficiency}% Efficiency
-          </Text>
+           {/* Content Section */}
+           <View className="flex-1 p-3 pl-4 justify-between">
+              <View>
+                 <View className="flex-row justify-between items-start">
+                    <Text className="text-zinc-500 text-[10px] font-mono mb-1">{item.id}</Text>
+                    <Text className="text-zinc-500 text-[10px]">{item.date}</Text>
+                 </View>
+                 <Text className="text-white font-bold text-base leading-5 mb-1" numberOfLines={1}>
+                   {item.title}
+                 </Text>
+              </View>
+
+              {/* Stats Row */}
+              <View className="flex-row items-center justify-between mt-2">
+                 <View className="flex-row items-center space-x-1.5">
+                    {item.status === 'Critical' ? <AlertTriangle size={14} color={item.color} /> : 
+                     item.status === 'Stable' ? <Zap size={14} color={item.color} /> :
+                     <CheckCircle2 size={14} color={item.color} />}
+                    <Text style={{ color: item.color }} className="text-xs font-semibold">
+                      {item.status}
+                    </Text>
+                 </View>
+
+                 <View className="flex-row items-center space-x-1 bg-zinc-800 px-2 py-1 rounded-full border border-zinc-700">
+                    <Text className="text-zinc-300 text-[10px]">Eff:</Text>
+                    <Text className="text-white text-xs font-bold">{item.efficiency}%</Text>
+                 </View>
+              </View>
+           </View>
+           
+           {/* Arrow Action */}
+           <View className="w-8 justify-center items-center border-l border-white/5 bg-zinc-900/50">
+              <ArrowRight size={16} color="#52525b" />
+           </View>
         </View>
-      </View>
-    </Pressable>
+      </Pressable>
+    </Animated.View>
   );
 
   return (
     <View className="flex-1 bg-black">
-      {/* Fixed Header Area */}
-      <View style={{ paddingTop: insets.top + 10 }} className="px-6 bg-black/95">
-        <View className="flex-row justify-between items-center mb-6">
-          <Text className="text-white text-3xl font-bold">History</Text>
-          <Pressable className="bg-zinc-900 p-2 rounded-full">
-            <Ionicons name="trash-outline" size={20} color="#71717a" />
-          </Pressable>
-        </View>
-
-        {/* Search Bar */}
-        <View className="flex-row items-center bg-zinc-900 rounded-full px-4 py-3 mb-6">
-          <Ionicons name="search" size={20} color="#71717a" />
-          <TextInput
-            placeholder="Search analyses..."
-            placeholderTextColor="#71717a"
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            className="flex-1 ml-3 text-white text-sm"
-          />
-        </View>
-
-        {/* Horizontal Filters */}
-        <ScrollView 
-          horizontal 
-          showsHorizontalScrollIndicator={false} 
-          className="flex-row mb-6"
-        >
-          {filters.map((filter) => (
-            <Pressable
-              key={filter.id}
-              onPress={() => setActiveFilter(filter.id)}
-              style={[
-                styles.filterTab,
-                activeFilter === filter.id && styles.activeFilterTab
-              ]}
-            >
-              <Text style={[
-                styles.filterText,
-                activeFilter === filter.id && styles.activeFilterText
-              ]}>
-                {filter.label}
-              </Text>
-            </Pressable>
-          ))}
-        </ScrollView>
+      {/* Cinematic Background */}
+      <View className="absolute inset-0 z-0">
+        <LinearGradient
+          colors={['#000000', '#121212', '#000000']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          className="flex-1"
+        />
+        <View className="absolute top-[100] left-[-100] w-[300] h-[300] bg-blue-900/10 rounded-full blur-[80px]" />
       </View>
 
-      {/* Content List */}
+      {/* --- Header & Controls --- */}
+      <View style={{ paddingTop: insets.top + 10 }} className="px-6 pb-4 z-10">
+        <Animated.View entering={FadeInDown.duration(600)} className="flex-row justify-between items-center mb-6">
+          <View>
+            <Text className="text-zinc-500 text-[10px] uppercase tracking-[2px] font-semibold">Database</Text>
+            <Text className="text-white text-3xl font-bold">Analysis Logs</Text>
+          </View>
+          <Pressable className="w-10 h-10 rounded-full bg-zinc-900 border border-zinc-800 items-center justify-center active:bg-red-900/20">
+            <Trash2 size={18} color="#71717a" />
+          </Pressable>
+        </Animated.View>
+
+        {/* Search Bar - Glass Effect */}
+        <Animated.View entering={FadeInDown.delay(100)} className="mb-6">
+           <BlurView 
+             intensity={20} 
+             tint="light" 
+             className={`flex-row items-center px-4 py-3.5 rounded-2xl border overflow-hidden transition-all ${isSearchFocused ? 'border-yellow-500/50 bg-yellow-500/5' : 'border-white/10 bg-zinc-900/50'}`}
+           >
+              <Search size={20} color={isSearchFocused ? "#EAB308" : "#71717a"} />
+              <TextInput
+                placeholder="Search by ID or keywords..."
+                placeholderTextColor="#71717a"
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                onFocus={() => setIsSearchFocused(true)}
+                onBlur={() => setIsSearchFocused(false)}
+                className="flex-1 ml-3 text-white text-sm font-medium h-full"
+              />
+              {searchQuery.length > 0 && (
+                 <Pressable onPress={() => setSearchQuery('')}>
+                    <View className="bg-zinc-800 rounded-full p-1">
+                       <Text className="text-zinc-400 text-[10px] font-bold px-1">✕</Text>
+                    </View>
+                 </Pressable>
+              )}
+           </BlurView>
+        </Animated.View>
+
+        {/* Filter Tabs */}
+        <Animated.View entering={FadeInDown.delay(200)}>
+          <FlatList
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            data={filters}
+            keyExtractor={item => item.id}
+            contentContainerStyle={{ paddingRight: 20 }}
+            renderItem={({ item }) => (
+              <Pressable
+                onPress={() => setActiveFilter(item.id)}
+                className={`mr-3 px-5 py-2.5 rounded-xl border ${
+                  activeFilter === item.id 
+                    ? 'bg-yellow-500 border-yellow-500' 
+                    : 'bg-zinc-900 border-zinc-800'
+                }`}
+              >
+                <Text className={`text-xs font-bold ${
+                  activeFilter === item.id ? 'text-black' : 'text-zinc-400'
+                }`}>
+                  {item.label}
+                </Text>
+              </Pressable>
+            )}
+          />
+        </Animated.View>
+      </View>
+
+      {/* --- Main List --- */}
       <FlatList
         data={filteredItems}
-        renderItem={renderItem}
+        renderItem={({ item, index }) => <HistoryCard item={item} index={index} />}
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 150 }}
+        showsVerticalScrollIndicator={false}
         ListEmptyComponent={
-          <View className="items-center justify-center pt-20">
-            <View className="bg-zinc-900 p-6 rounded-full mb-4">
-              <MaterialCommunityIcons name="history" size={40} color="#3f3f46" />
+          <Animated.View entering={FadeInDown.delay(300)} className="items-center justify-center pt-20 opacity-50">
+            <View className="bg-zinc-900 p-6 rounded-3xl mb-4 border border-zinc-800 border-dashed">
+              <Clock size={40} color="#3f3f46" />
             </View>
-            <Text className="text-white text-lg font-bold">No analyses yet</Text>
-            <Text className="text-zinc-500 text-center mt-2 px-10">
-              Capture your first insight to start building your history.
-            </Text>
-          </View>
+            <Text className="text-zinc-500 text-sm font-medium">No logs found in archive</Text>
+          </Animated.View>
         }
       />
-
-      
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  filterTab: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 20,
-    backgroundColor: '#18181b',
-    marginRight: 8,
-  },
-  activeFilterTab: {
-    backgroundColor: '#eab308',
-  },
-  filterText: {
-    color: '#a1a1aa',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  activeFilterText: {
-    color: '#000',
-  },
-});
