@@ -11,6 +11,9 @@ import {
 } from "lucide-react-native";
 import React, { useEffect, useState } from "react";
 import {
+  ActivityIndicator // <--- Added for loading spinner
+  ,
+  Alert,
   Dimensions,
   KeyboardAvoidingView,
   Platform,
@@ -20,7 +23,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  View,
+  View
 } from "react-native";
 import Animated, {
   Easing,
@@ -36,6 +39,13 @@ import Animated, {
 import Svg, { Defs, Path, Pattern, Rect } from "react-native-svg";
 
 const { width, height } = Dimensions.get("window");
+
+// --- 0. CONFIGURATION ---
+// If testing on Android Emulator, use 'http://10.0.2.2:8000'
+// If testing on Physical Device, use your computer's LAN IP, e.g., 'http://192.168.1.5:8000'
+const API_URL = Platform.OS === 'android' 
+  ? 'http://10.0.2.2:8000/auth/signup' 
+  : 'http://YOUR_LOCAL_IP_HERE:8000/auth/signup'; 
 
 // --- 1. VISUAL ASSETS (Shared Identity) ---
 
@@ -56,7 +66,6 @@ const GridBackground = () => {
   );
 };
 
-// Animated Rotating Ring (Bottom Left this time)
 const CoreReactor = () => {
   const rotation = useSharedValue(0);
   useEffect(() => {
@@ -68,7 +77,7 @@ const CoreReactor = () => {
     <View style={styles.coreContainer}>
       <Animated.View style={[styles.coreRing, style]}>
         <LinearGradient
-          colors={["#00F0FF", "transparent", "#7000FF"]} // Cyan to Purple
+          colors={["#00F0FF", "transparent", "#7000FF"]}
           style={{ flex: 1, borderRadius: 150 }}
           start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
         />
@@ -80,7 +89,6 @@ const CoreReactor = () => {
 
 // --- 2. COMPONENTS ---
 
-// The "Bracket" Input (Cyber Style)
 const CyberInput = ({ icon: Icon, label, placeholder, value, onChangeText, secureTextEntry, delay = 0, keyboardType = 'default' }: any) => {
   const [isFocused, setIsFocused] = useState(false);
   const focusAnim = useSharedValue(0);
@@ -118,9 +126,8 @@ const CyberInput = ({ icon: Icon, label, placeholder, value, onChangeText, secur
   );
 };
 
-// Password Strength Analyzer (New Feature)
 const SecurityAnalyzer = ({ password }: { password: string }) => {
-  const strength = Math.min(password.length / 8, 1); // Simple logic for demo
+  const strength = Math.min(password.length / 8, 1);
   const color = strength < 0.5 ? '#FF003C' : strength < 0.8 ? '#FFBD2E' : '#00F0FF';
   const label = strength < 0.5 ? 'WEAK' : strength < 0.8 ? 'MODERATE' : 'SECURE';
 
@@ -152,10 +159,57 @@ export default function Signup() {
   const [password, setPassword] = useState("");
   const [accessCode, setAccessCode] = useState("");
   const [showAccessCode, setShowAccessCode] = useState(false);
+  
+  // New Loading State
+  const [isLoading, setIsLoading] = useState(false);
 
-  const handleSignup = () => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    router.replace("/home");
+  const handleSignup = async () => {
+    // 1. Basic Validation
+    if (!email || !password) {
+      Alert.alert("Missing Info", "Please provide both email and password.");
+      return;
+    }
+
+    // 2. Start Loading
+    setIsLoading(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
+    try {
+      // 3. Send Data to Backend
+      const response = await fetch(API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: email,
+          password: password,
+          access_code: accessCode || null // Handle empty string
+        }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        // 4. Success Logic
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        console.log("Signup Successful:", data);
+        // Navigate to home
+        router.replace("/home"); 
+      } else {
+        // 5. Backend Error Logic
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        Alert.alert("Registration Failed", data.detail || "Unable to create account.");
+      }
+    } catch (error) {
+      // 6. Network Error Logic
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      console.error("Network Error:", error);
+      Alert.alert("Network Error", "Could not connect to the server. Check your internet or server status.");
+    } finally {
+      // 7. Stop Loading
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -163,7 +217,6 @@ export default function Signup() {
       <StatusBar barStyle="light-content" />
       <GridBackground />
       
-      {/* Background Decor (Bottom Left) */}
       <View style={styles.corePosition}>
         <CoreReactor />
       </View>
@@ -174,7 +227,6 @@ export default function Signup() {
       >
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
           
-          {/* Header */}
           <Animated.View entering={FadeIn.delay(200).springify()} style={styles.header}>
             <View style={styles.iconBadge}>
                <Cpu size={24} color="#000" />
@@ -183,7 +235,6 @@ export default function Signup() {
             <Text style={styles.subtitle}>Join the network to start building.</Text>
           </Animated.View>
 
-          {/* Form Card */}
           <View style={styles.terminalCard}>
             <View style={styles.terminalHeader}>
               <View style={styles.dotRow}>
@@ -216,7 +267,6 @@ export default function Signup() {
               
               <SecurityAnalyzer password={password} />
 
-              {/* Access Code Toggle */}
               {showAccessCode ? (
                  <CyberInput 
                     delay={100}
@@ -243,13 +293,15 @@ export default function Signup() {
             </View>
           </View>
 
-          {/* Action Buttons */}
+          {/* Action Buttons - UPDATED */}
           <Animated.View entering={FadeIn.delay(600)} style={styles.footer}>
             <Pressable 
               onPress={handleSignup}
+              disabled={isLoading} // Disable button while loading
               style={({pressed}) => [
                 styles.primaryBtn,
-                pressed && { transform: [{scale: 0.98}], opacity: 0.9 }
+                pressed && { transform: [{scale: 0.98}], opacity: 0.9 },
+                isLoading && { opacity: 0.8 } // Visual feedback for disabled state
               ]}
             >
               <LinearGradient
@@ -257,8 +309,14 @@ export default function Signup() {
                 start={{x: 0, y: 0}} end={{x: 1, y: 0}}
                 style={StyleSheet.absoluteFill}
               />
-              <Text style={styles.btnText}>Create Account</Text>
-              <ArrowRight size={20} color="#000" style={{ marginLeft: 8 }} />
+              {isLoading ? (
+                <ActivityIndicator color="#000" size="small" />
+              ) : (
+                <>
+                  <Text style={styles.btnText}>Create Account</Text>
+                  <ArrowRight size={20} color="#000" style={{ marginLeft: 8 }} />
+                </>
+              )}
             </Pressable>
 
             <View style={styles.loginRow}>
@@ -281,12 +339,10 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000" },
   scrollContent: { flexGrow: 1, justifyContent: "center", padding: 24, paddingBottom: 50 },
   
-  // Visuals
   corePosition: { position: 'absolute', bottom: -100, left: -100 },
   coreContainer: { width: 400, height: 400, justifyContent: 'center', alignItems: 'center' },
   coreRing: { width: 300, height: 300, borderRadius: 150, opacity: 0.5 },
 
-  // Header
   header: { marginBottom: 32 },
   iconBadge: { 
     width: 48, height: 48, backgroundColor: '#00F0FF', borderRadius: 12, 
@@ -296,7 +352,6 @@ const styles = StyleSheet.create({
   title: { color: '#FFF', fontSize: 32, fontWeight: '800', marginBottom: 8, letterSpacing: 0.5 },
   subtitle: { color: '#888', fontSize: 16, fontWeight: '400' },
 
-  // Terminal Card
   terminalCard: {
     backgroundColor: 'rgba(15, 15, 20, 0.8)',
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
@@ -313,7 +368,6 @@ const styles = StyleSheet.create({
   terminalId: { color: 'rgba(255,255,255,0.3)', fontSize: 10, fontWeight: '700', letterSpacing: 1 },
   formContent: { padding: 24 },
 
-  // Inputs
   inputWrapper: { marginBottom: 20 },
   inputLabel: { color: '#888', fontSize: 12, fontWeight: '600', marginBottom: 8 },
   inputContainer: {
@@ -328,7 +382,6 @@ const styles = StyleSheet.create({
   bracketLeft: { left: 0, borderLeftWidth: 2, borderTopWidth: 2, borderBottomWidth: 2, height: '60%' },
   bracketRight: { right: 0, borderRightWidth: 2, borderTopWidth: 2, borderBottomWidth: 2, height: '60%' },
 
-  // Security Bar
   securityContainer: { marginTop: -10, marginBottom: 24 },
   securityHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
   securityLabel: { color: '#444', fontSize: 10, fontWeight: '700' },
@@ -336,7 +389,6 @@ const styles = StyleSheet.create({
   securityBarBg: { height: 4, backgroundColor: '#222', borderRadius: 2, overflow: 'hidden' },
   securityBarFill: { height: '100%' },
 
-  // Access Toggle
   accessToggle: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8 },
   radioCircle: { 
     width: 16, height: 16, borderRadius: 8, borderWidth: 1, borderColor: '#00F0FF', 
@@ -344,7 +396,6 @@ const styles = StyleSheet.create({
   },
   accessText: { color: '#00F0FF', fontSize: 14, fontWeight: '600' },
 
-  // Footer
   footer: {},
   primaryBtn: {
     height: 56, borderRadius: 12, overflow: 'hidden',
