@@ -1,37 +1,186 @@
+import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from 'expo-router';
 import {
   ArrowRight,
   Briefcase,
   Check,
   Crown,
+  Layers,
+  Lock,
   Shield,
-  Star,
-  X,
   Zap
 } from "lucide-react-native";
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Dimensions,
   Pressable,
   ScrollView,
+  StatusBar,
+  StyleSheet,
   Text,
   View
 } from 'react-native';
 import Animated, {
+  Easing,
   FadeInDown,
-  FadeInUp,
-  Layout
+  interpolate,
+  Layout,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Defs, Path, Pattern, Rect } from "react-native-svg";
 
 const { width } = Dimensions.get('window');
 
-const plans = [
+// --- 1. VISUAL ASSETS ---
+
+const GridBackground = () => (
+  <View style={StyleSheet.absoluteFill}>
+    <LinearGradient colors={['#000000', '#0a0a0a', '#101015']} style={StyleSheet.absoluteFill} />
+    <Svg height="100%" width="100%" style={{ opacity: 0.1 }}>
+      <Defs>
+        <Pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+          <Path d="M 20 0 L 0 0 0 20" fill="none" stroke="#eab308" strokeWidth="0.5" />
+        </Pattern>
+      </Defs>
+      <Rect width="100%" height="100%" fill="url(#grid)" />
+    </Svg>
+    <LinearGradient colors={['#000', 'transparent', '#000']} style={StyleSheet.absoluteFill} locations={[0, 0.5, 1]} />
+  </View>
+);
+
+// The "Scanner" Light for the Active Card
+const ActiveScanner = ({ color }: { color: string }) => {
+  const scanY = useSharedValue(0);
+  useEffect(() => {
+    scanY.value = withRepeat(
+      withSequence(withTiming(1, { duration: 2000, easing: Easing.linear }), withTiming(0, { duration: 0 })),
+      -1, false
+    );
+  }, []);
+
+  const style = useAnimatedStyle(() => ({
+    top: interpolate(scanY.value, [0, 1], [0, 400]),
+    opacity: interpolate(scanY.value, [0, 0.1, 0.9, 1], [0, 1, 1, 0]),
+  }));
+
+  return (
+    <Animated.View style={[style, { position: 'absolute', left: 0, right: 0, zIndex: 0 }]}>
+      <LinearGradient colors={['transparent', color, 'transparent']} style={{ height: 1 }} />
+      <LinearGradient colors={['transparent', color, 'transparent']} style={{ height: 30, opacity: 0.2 }} />
+    </Animated.View>
+  );
+};
+
+// --- 2. COMPONENTS ---
+
+const FeatureRow = ({ text, included, accent }: any) => (
+  <View style={styles.featureRow}>
+    <View style={[styles.featureIcon, { backgroundColor: included ? 'rgba(255,255,255,0.1)' : 'transparent' }]}>
+      {included ? (
+        <Check size={10} color={accent} strokeWidth={4} />
+      ) : (
+        <Lock size={10} color="#3f3f46" />
+      )}
+    </View>
+    <Text style={[styles.featureText, { color: included ? '#e4e4e7' : '#52525b' }]}>
+      {text}
+    </Text>
+  </View>
+);
+
+const PlanCard = ({ plan, billing, index }: any) => {
+  const isMonthly = billing === 'monthly';
+  const price = isMonthly ? plan.price : Math.round(plan.yearlyPrice / 12);
+
+  return (
+    <Animated.View 
+        entering={FadeInDown.delay(index * 150).springify()} 
+        layout={Layout.springify()}
+        style={styles.cardWrapper}
+    >
+      <Pressable 
+        style={({pressed}) => [
+            styles.cardContainer, 
+            { borderColor: plan.popular ? plan.accent : 'rgba(255,255,255,0.1)' },
+            pressed && { transform: [{scale: 0.98}] }
+        ]}
+      >
+        {plan.popular && <ActiveScanner color={plan.accent} />}
+        {plan.popular && (
+             <LinearGradient 
+                colors={[plan.accent, 'transparent']} 
+                style={{ position: 'absolute', inset: 0, opacity: 0.1 }} 
+             />
+        )}
+
+        <View style={styles.cardContent}>
+            {/* Header */}
+            <View style={styles.cardHeader}>
+                <View style={[styles.iconBox, { borderColor: plan.accent }]}>
+                    <plan.icon size={20} color={plan.accent} />
+                </View>
+                <View>
+                    <Text style={styles.planName}>{plan.name}</Text>
+                    <Text style={styles.planSub}>{plan.subtitle}</Text>
+                </View>
+                {plan.popular && (
+                    <View style={[styles.popBadge, { backgroundColor: plan.accent }]}>
+                        <Text style={styles.popText}>BEST VALUE</Text>
+                    </View>
+                )}
+            </View>
+
+            {/* Price Block */}
+            <View style={styles.priceBlock}>
+                <Text style={styles.currency}>₹</Text>
+                <Text style={styles.amount}>{price}</Text>
+                <Text style={styles.period}>/ mo</Text>
+            </View>
+            
+            {/* Divider */}
+            <View style={styles.divider}>
+                <View style={[styles.dividerLine, { backgroundColor: plan.accent }]} />
+            </View>
+
+            {/* Features */}
+            <View style={styles.features}>
+                {plan.features.map((f: any, i: number) => (
+                    <FeatureRow key={i} text={f.text} included={f.included} accent={plan.accent} />
+                ))}
+            </View>
+
+            {/* CTA */}
+            <Pressable style={[styles.ctaBtn, { backgroundColor: plan.popular ? plan.accent : 'rgba(255,255,255,0.1)' }]}>
+                <Text style={[styles.ctaText, { color: plan.popular ? '#000' : '#fff' }]}>{plan.cta}</Text>
+                {plan.popular && <ArrowRight size={16} color="#000" />}
+            </Pressable>
+        </View>
+
+        {/* Tech Decor */}
+        <View style={[styles.corner, { borderTopColor: plan.accent, borderLeftColor: plan.accent }]} />
+        <View style={[styles.corner, { bottom: 0, right: 0, borderBottomWidth: 2, borderRightWidth: 2, borderBottomColor: plan.accent, borderRightColor: plan.accent, borderTopWidth: 0, borderLeftWidth: 0 }]} />
+
+      </Pressable>
+    </Animated.View>
+  );
+};
+
+// --- 3. MAIN SCREEN ---
+
+export default function PlansScreen() {
+  const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
+  const insets = useSafeAreaInsets();
+
+  const PLANS = [
     {
       id: 'free',
-      name: 'Starter',
-      subtitle: 'For casual observers',
+      name: 'Free',
+      subtitle: 'For getting started',
       price: 0,
       yearlyPrice: 0,
       popular: false,
@@ -39,17 +188,17 @@ const plans = [
       accent: '#71717a', // Zinc
       features: [
         { text: '10 Scans / Month', included: true },
-        { text: 'Basic Identification', included: true },
+        { text: 'Basic Search', included: true },
         { text: 'Community Access', included: true },
-        { text: 'Export PDF Reports', included: false },
-        { text: 'Investor Matching', included: false },
+        { text: 'PDF Reports', included: false },
+        { text: 'Investor Database', included: false },
       ],
-      cta: 'Current Access',
+      cta: 'Current Plan',
     },
     {
       id: 'premium',
       name: 'Pro',
-      subtitle: 'For serious innovators',
+      subtitle: 'For creators & builders',
       price: 899,
       yearlyPrice: 8990,
       popular: true,
@@ -57,7 +206,7 @@ const plans = [
       accent: '#eab308', // Gold
       features: [
         { text: 'Unlimited Scans', included: true },
-        { text: 'Deep AI Analysis', included: true },
+        { text: 'Advanced AI Analysis', included: true },
         { text: 'Priority Support', included: true },
         { text: 'Export PDF Reports', included: true },
         { text: 'Beta Features', included: true },
@@ -66,8 +215,8 @@ const plans = [
     },
     {
       id: 'corporate',
-      name: 'Enterprise',
-      subtitle: 'For scaling startups',
+      name: 'Team',
+      subtitle: 'For growing startups',
       price: 4599,
       yearlyPrice: 45990,
       popular: false,
@@ -75,8 +224,8 @@ const plans = [
       accent: '#a855f7', // Purple
       features: [
         { text: 'Everything in Pro', included: true },
-        { text: 'Direct Investor Intro', included: true },
-        { text: 'Dedicated Account Mgr', included: true },
+        { text: 'Investor Introductions', included: true },
+        { text: 'Dedicated Manager', included: true },
         { text: 'API Access', included: true },
         { text: 'White-label Reports', included: true },
       ],
@@ -84,159 +233,126 @@ const plans = [
     }
   ];
 
-export default function PlansScreen() {
-  const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
-
   return (
-    <View className="flex-1 bg-black">
-      {/* Background Ambience */}
-      <View className="absolute inset-0 z-0">
-        <LinearGradient
-          colors={['#000000', '#1c1917', '#000000']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          className="flex-1"
-        />
-        <View className="absolute top-0 right-0 w-[400] h-[400] bg-yellow-600/5 rounded-full blur-[120px]" />
-      </View>
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" />
+      <GridBackground />
 
-      <ScrollView 
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 100 }}
-      >
-        {/* --- Header --- */}
+      <ScrollView contentContainerStyle={{ paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+        
+        {/* Header */}
         <Animated.View 
             entering={FadeInDown.duration(600)} 
-            style={{ paddingTop: insets.top + 20 }} 
-            className="px-6 mb-8 items-center"
+            style={[styles.header, { paddingTop: insets.top + 20 }]}
         >
-            <View className="w-16 h-16 bg-yellow-500/10 rounded-full items-center justify-center mb-4 border border-yellow-500/20 shadow-lg shadow-yellow-500/10">
-                <Star size={32} color="#eab308" fill="#eab308" fillOpacity={0.2} />
+            <View style={styles.headerIcon}>
+                <Layers size={32} color="#eab308" />
             </View>
-            <Text className="text-white text-3xl font-bold mb-2 text-center">Unlock Potential</Text>
-            <Text className="text-zinc-400 text-center max-w-[280px] leading-6">
-                Supercharge your problem-solving toolkit with advanced AI capabilities.
+            <Text style={styles.title}>Subscription Plans</Text>
+            <Text style={styles.subtitle}>
+                Choose a plan that works for you. Upgrade anytime.
             </Text>
         </Animated.View>
 
-        {/* --- Toggle Switch --- */}
-        <Animated.View entering={FadeInUp.delay(100)} className="px-6 mb-10 items-center">
-            <View className="bg-zinc-900 p-1.5 rounded-full flex-row items-center border border-zinc-800">
+        {/* Toggle (Frequency Slider) */}
+        <Animated.View entering={FadeInDown.delay(100)} style={styles.toggleContainer}>
+            <View style={styles.toggleTrack}>
                 <Pressable 
-                    onPress={() => setBillingCycle('monthly')}
-                    className={`px-6 py-2.5 rounded-full ${billingCycle === 'monthly' ? 'bg-zinc-800 shadow-sm' : ''}`}
+                    onPress={() => { Haptics.selectionAsync(); setBillingCycle('monthly'); }}
+                    style={[styles.toggleBtn, billingCycle === 'monthly' && styles.toggleActive]}
                 >
-                    <Text className={`text-sm font-semibold ${billingCycle === 'monthly' ? 'text-white' : 'text-zinc-500'}`}>Monthly</Text>
+                    <Text style={[styles.toggleText, billingCycle === 'monthly' && styles.textActive]}>Monthly</Text>
                 </Pressable>
+                
                 <Pressable 
-                    onPress={() => setBillingCycle('yearly')}
-                    className={`px-6 py-2.5 rounded-full flex-row items-center space-x-2 ${billingCycle === 'yearly' ? 'bg-zinc-800 shadow-sm' : ''}`}
+                    onPress={() => { Haptics.selectionAsync(); setBillingCycle('yearly'); }}
+                    style={[styles.toggleBtn, billingCycle === 'yearly' && styles.toggleActive]}
                 >
-                    <Text className={`text-sm font-semibold ${billingCycle === 'yearly' ? 'text-white' : 'text-zinc-500'}`}>Yearly</Text>
-                    <View className="bg-green-500/20 px-1.5 py-0.5 rounded ml-1">
-                        <Text className="text-green-400 text-[10px] font-bold">-17%</Text>
-                    </View>
+                    <Text style={[styles.toggleText, billingCycle === 'yearly' && styles.textActive]}>Yearly</Text>
+                    {billingCycle === 'yearly' && (
+                        <View style={styles.discountBadge}>
+                            <Text style={styles.discountText}>-17%</Text>
+                        </View>
+                    )}
                 </Pressable>
             </View>
         </Animated.View>
 
-        {/* --- Plan Cards --- */}
-        <View className="px-6 space-y-6">
-            {plans.map((plan, index) => (
-                <Animated.View 
-                    key={plan.id}
-                    entering={FadeInDown.delay(200 + (index * 100)).springify()}
-                    layout={Layout.springify()}
-                >
-                    <Pressable 
-                        className={`rounded-[32px] overflow-hidden relative ${
-                            plan.popular ? 'border-2 border-yellow-500' : 'border border-zinc-800 bg-zinc-900/40'
-                        }`}
-                    >
-                        {/* Background Gradient for Popular Card */}
-                        {plan.popular && (
-                            <LinearGradient
-                                colors={['rgba(234, 179, 8, 0.15)', 'rgba(0,0,0,0)']}
-                                className="absolute inset-0"
-                            />
-                        )}
-
-                        <View className="p-6">
-                            {/* Card Header */}
-                            <View className="flex-row justify-between items-start mb-6">
-                                <View>
-                                    <View className="flex-row items-center space-x-2 mb-1">
-                                        <plan.icon size={20} color={plan.accent} />
-                                        <Text className="text-white text-xl font-bold">{plan.name}</Text>
-                                    </View>
-                                    <Text className="text-zinc-500 text-xs">{plan.subtitle}</Text>
-                                </View>
-                                
-                                {plan.popular && (
-                                    <View className="bg-yellow-500 px-3 py-1 rounded-full">
-                                        <Text className="text-black text-[10px] font-bold uppercase tracking-wide">Best Value</Text>
-                                    </View>
-                                )}
-                            </View>
-
-                            {/* Price */}
-                            <View className="flex-row items-baseline mb-8">
-                                <Text className="text-white text-4xl font-bold">
-                                    ₹{billingCycle === 'monthly' ? plan.price : Math.round(plan.yearlyPrice / 12)}
-                                </Text>
-                                <Text className="text-zinc-500 ml-1 font-medium">/ month</Text>
-                            </View>
-
-                            {/* Divider */}
-                            <View className="h-[1px] bg-white/10 w-full mb-6" />
-
-                            {/* Features List */}
-                            <View className="space-y-4 mb-8">
-                                {plan.features.map((feature, idx) => (
-                                    <View key={idx} className="flex-row items-center">
-                                        <View className={`w-5 h-5 rounded-full items-center justify-center mr-3 ${feature.included ? 'bg-zinc-800' : 'bg-transparent'}`}>
-                                            {feature.included ? (
-                                                <Check size={12} color={plan.popular ? '#eab308' : 'white'} strokeWidth={3} />
-                                            ) : (
-                                                <X size={12} color="#3f3f46" />
-                                            )}
-                                        </View>
-                                        <Text className={`text-sm ${feature.included ? 'text-zinc-200' : 'text-zinc-600 line-through'}`}>
-                                            {feature.text}
-                                        </Text>
-                                    </View>
-                                ))}
-                            </View>
-
-                            {/* CTA Button */}
-                            <Pressable 
-                                className={`w-full py-4 rounded-2xl flex-row items-center justify-center space-x-2 ${
-                                    plan.popular ? 'bg-yellow-500' : 'bg-white/10'
-                                }`}
-                            >
-                                <Text className={`font-bold text-base ${plan.popular ? 'text-black' : 'text-white'}`}>
-                                    {plan.cta}
-                                </Text>
-                                {plan.popular && <ArrowRight size={18} color="black" strokeWidth={2.5} />}
-                            </Pressable>
-                        </View>
-                    </Pressable>
-                </Animated.View>
+        {/* Plans */}
+        <View style={styles.planList}>
+            {PLANS.map((plan, index) => (
+                <PlanCard key={plan.id} plan={plan} billing={billingCycle} index={index} />
             ))}
         </View>
 
-        {/* --- Trust Footer --- */}
-        <Animated.View entering={FadeInDown.delay(600)} className="mt-12 mb-6 items-center">
-            <View className="flex-row items-center space-x-2 mb-2">
-                <Shield size={16} color="#71717a" />
-                <Text className="text-zinc-500 text-xs font-medium uppercase tracking-widest">Secure Payment</Text>
-            </View>
-            <Text className="text-zinc-600 text-[10px]">Cancel anytime. Terms & conditions apply.</Text>
+        {/* Footer */}
+        <Animated.View entering={FadeInDown.delay(600)} style={styles.footer}>
+            <Shield size={14} color="#52525b" />
+            <Text style={styles.footerText}>Secure Payment via Stripe</Text>
         </Animated.View>
 
       </ScrollView>
     </View>
   );
 }
+
+// --- STYLES ---
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#000" },
+  
+  // Header
+  header: { alignItems: 'center', marginBottom: 30, paddingHorizontal: 24 },
+  headerIcon: { width: 64, height: 64, backgroundColor: 'rgba(234, 179, 8, 0.1)', borderRadius: 32, alignItems: 'center', justifyContent: 'center', marginBottom: 16, borderWidth: 1, borderColor: 'rgba(234, 179, 8, 0.2)' },
+  title: { color: '#FFF', fontSize: 32, fontWeight: '800', marginBottom: 8, letterSpacing: 1 },
+  subtitle: { color: '#a1a1aa', textAlign: 'center', fontSize: 16, lineHeight: 22, maxWidth: 280 },
+
+  // Toggle
+  toggleContainer: { alignItems: 'center', marginBottom: 40 },
+  toggleTrack: { flexDirection: 'row', backgroundColor: '#18181b', borderRadius: 100, padding: 4, borderWidth: 1, borderColor: '#27272a' },
+  toggleBtn: { paddingVertical: 10, paddingHorizontal: 24, borderRadius: 100, flexDirection: 'row', alignItems: 'center' },
+  toggleActive: { backgroundColor: '#27272a', borderColor: '#3f3f46', borderWidth: 1 },
+  toggleText: { color: '#71717a', fontSize: 14, fontWeight: '600' },
+  textActive: { color: '#FFF' },
+  discountBadge: { backgroundColor: 'rgba(34, 197, 94, 0.2)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, marginLeft: 8 },
+  discountText: { color: '#4ade80', fontSize: 12, fontWeight: '800' },
+
+  // Plan Card
+  planList: { paddingHorizontal: 24, gap: 24 },
+  cardWrapper: { },
+  cardContainer: { backgroundColor: '#09090b', borderRadius: 24, overflow: 'hidden', borderWidth: 1, position: 'relative' },
+  cardContent: { padding: 24 },
+  
+  // Card Header
+  cardHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 24 },
+  iconBox: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center', marginRight: 12, backgroundColor: 'rgba(0,0,0,0.5)' },
+  planName: { color: '#FFF', fontSize: 20, fontWeight: '800', letterSpacing: 0.5 },
+  planSub: { color: '#71717a', fontSize: 14 },
+  popBadge: { position: 'absolute', top: 0, right: 0, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 4 },
+  popText: { color: '#000', fontSize: 10, fontWeight: '800' },
+
+  // Price
+  priceBlock: { flexDirection: 'row', alignItems: 'baseline', marginBottom: 20 },
+  currency: { color: '#71717a', fontSize: 20, fontWeight: '600', marginRight: 4 },
+  amount: { color: '#FFF', fontSize: 42, fontWeight: '800' },
+  period: { color: '#71717a', fontSize: 14, fontWeight: '600', marginLeft: 6 },
+
+  // Features
+  divider: { height: 1, width: '100%', backgroundColor: '#27272a', marginBottom: 20, overflow: 'hidden' },
+  dividerLine: { width: 40, height: 1 },
+  features: { gap: 14, marginBottom: 24 },
+  featureRow: { flexDirection: 'row', alignItems: 'center' },
+  featureIcon: { width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', marginRight: 10 },
+  featureText: { fontSize: 14, fontWeight: '500' },
+
+  // CTA
+  ctaBtn: { height: 50, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  ctaText: { fontSize: 14, fontWeight: '800', letterSpacing: 0.5, textTransform: 'uppercase' },
+
+  // Decor
+  corner: { position: 'absolute', top: 0, left: 0, width: 20, height: 20, borderTopWidth: 2, borderLeftWidth: 2 },
+
+  // Footer
+  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 40 },
+  footerText: { color: '#52525b', fontSize: 12, fontWeight: '600' },
+});

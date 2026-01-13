@@ -1,22 +1,28 @@
 import { BlurView } from "expo-blur";
+import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from 'expo-router';
 import {
     ArrowRight,
     CheckCircle2,
-    Command,
     Cpu,
     Database,
+    FileText,
     Sparkles,
-    Wifi
+    Terminal,
+    Wifi,
+    Zap
 } from "lucide-react-native";
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
     ActivityIndicator,
+    Dimensions,
     Image,
     KeyboardAvoidingView,
     Platform,
     Pressable,
+    StatusBar,
+    StyleSheet,
     Text,
     TextInput,
     View
@@ -25,33 +31,63 @@ import Animated, {
     Easing,
     FadeInDown,
     FadeInUp,
+    ZoomIn,
     useAnimatedStyle,
     useSharedValue,
     withRepeat,
-    withTiming,
-    ZoomIn
+    withTiming
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Defs, Path, Pattern, Rect } from "react-native-svg";
 
-// --- Components ---
+const { width } = Dimensions.get('window');
 
-const LoadingStep = ({ label, delay, completed }: { label: string, delay: number, completed: boolean }) => {
+// --- 1. VISUAL ASSETS ---
+
+const GridBackground = () => (
+  <View style={StyleSheet.absoluteFill}>
+    <LinearGradient colors={['#000000', '#0a0a0a', '#101015']} style={StyleSheet.absoluteFill} />
+    <Svg height="100%" width="100%" style={{ opacity: 0.1 }}>
+      <Defs>
+        <Pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+          <Path d="M 20 0 L 0 0 0 20" fill="none" stroke="#eab308" strokeWidth="0.5" />
+        </Pattern>
+      </Defs>
+      <Rect width="100%" height="100%" fill="url(#grid)" />
+    </Svg>
+  </View>
+);
+
+// Rotating Reactor Rings
+const ReactorRing = ({ size, duration, reverse, color }: any) => {
+    const rotation = useSharedValue(0);
+    
+    useEffect(() => {
+        rotation.value = withRepeat(
+            withTiming(reverse ? -360 : 360, { duration: duration, easing: Easing.linear }),
+            -1,
+            false
+        );
+    }, []);
+
+    const style = useAnimatedStyle(() => ({
+        transform: [{ rotate: `${rotation.value}deg` }]
+    }));
+
     return (
-        <Animated.View 
-            entering={FadeInDown.delay(delay).springify()} 
-            className="flex-row items-center space-x-3 mb-2"
-        >
-            {completed ? (
-                <CheckCircle2 size={16} color="#eab308" />
-            ) : (
-                <ActivityIndicator size="small" color="#52525b" />
-            )}
-            <Text className={`text-xs font-mono ${completed ? 'text-zinc-300' : 'text-zinc-600'}`}>
-                {label}
-            </Text>
-        </Animated.View>
-    )
-}
+        <Animated.View style={[styles.ring, { width: size, height: size, borderColor: color }, style]} />
+    );
+};
+
+// Log Item Component
+const SystemLog = ({ text, delay }: { text: string, delay: number }) => (
+    <Animated.View entering={FadeInDown.delay(delay).springify()} style={styles.logRow}>
+        <Terminal size={12} color="#52525b" />
+        <Text style={styles.logText}>{text}</Text>
+    </Animated.View>
+);
+
+// --- 2. MAIN SCREEN ---
 
 export default function EngineScreen() {
   const router = useRouter();
@@ -59,161 +95,141 @@ export default function EngineScreen() {
   const [prompt, setPrompt] = useState('');
   const [uploadComplete, setUploadComplete] = useState(false);
   
-  // Animation Values
-  const spinValue = useSharedValue(0);
-  const progressWidth = useSharedValue(0);
+  // Progress Logic
+  const progress = useSharedValue(0);
 
   useEffect(() => {
-    // 1. Rotate the AI Core
-    spinValue.value = withRepeat(
-        withTiming(360, { duration: 8000, easing: Easing.linear }),
-        -1,
-        false
-    );
-
-    // 2. Simulate Upload Progress
-    progressWidth.value = withTiming(100, { duration: 2500, easing: Easing.out(Easing.exp) });
-
+    // Simulate Data Upload
+    progress.value = withTiming(100, { duration: 3000, easing: Easing.out(Easing.exp) });
+    
     setTimeout(() => {
         setUploadComplete(true);
-    }, 2600);
-
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }, 3100);
   }, []);
 
-  const animatedSpin = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${spinValue.value}deg` }]
-  }));
-
-  const animatedProgress = useAnimatedStyle(() => ({
-    width: `${progressWidth.value}%`
+  const progressStyle = useAnimatedStyle(() => ({
+    width: `${progress.value}%`
   }));
 
   const handleAnalyze = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
     router.push('/chatanalysis');
   };
 
   return (
-    <View className="flex-1 bg-black">
-      {/* Background Matrix */}
-      <View className="absolute inset-0 z-0">
-        <LinearGradient
-            colors={['#000000', '#18181b', '#000000']}
-            className="flex-1"
-        />
-        {/* Animated Orbs */}
-        <View className="absolute top-[-10%] left-[-20%] w-[500] h-[500] bg-blue-900/20 rounded-full blur-[120px]" />
-        <View className="absolute bottom-[-10%] right-[-20%] w-[500] h-[500] bg-yellow-600/10 rounded-full blur-[120px]" />
-      </View>
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" />
+      <GridBackground />
 
       <KeyboardAvoidingView 
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        className="flex-1"
+        style={{ flex: 1 }}
       >
-        <View style={{ paddingTop: insets.top + 20 }} className="flex-1 px-6">
+        <View style={[styles.content, { paddingTop: insets.top + 20 }]}>
             
-            {/* --- Header --- */}
-            <View className="flex-row justify-between items-center mb-6">
-                <Text className="text-zinc-500 text-xs font-bold uppercase tracking-widest">Neural Engine v2.4</Text>
-                <View className="flex-row items-center space-x-2 bg-zinc-900 px-3 py-1 rounded-full border border-zinc-800">
+            {/* Header */}
+            <View style={styles.header}>
+                <View style={styles.headerLeft}>
+                    <Cpu size={16} color="#eab308" />
+                    <Text style={styles.headerTitle}>NEURAL ENGINE v2.4</Text>
+                </View>
+                <View style={[styles.statusBadge, { borderColor: uploadComplete ? '#22c55e' : '#eab308' }]}>
                     <Wifi size={12} color={uploadComplete ? "#22c55e" : "#eab308"} />
-                    <Text className="text-zinc-400 text-[10px] font-bold">
-                        {uploadComplete ? "CONNECTED" : "UPLOADING"}
+                    <Text style={[styles.statusText, { color: uploadComplete ? "#22c55e" : "#eab308" }]}>
+                        {uploadComplete ? "CONNECTED" : "UPLOINKING"}
                     </Text>
                 </View>
             </View>
 
-            {/* --- Central Visualization --- */}
-            <View className="items-center justify-center flex-1">
-                
-                {/* The "Core" Ring Container */}
-                <View className="w-64 h-64 relative items-center justify-center mb-8">
-                    {/* Rotating Rings */}
-                    <Animated.View style={[animatedSpin]} className="absolute inset-0 border border-zinc-800 rounded-full border-dashed opacity-50" />
-                    <Animated.View style={[animatedSpin, { transform: [{ rotate: '-45deg' }] }]} className="absolute inset-4 border border-zinc-800 rounded-full border-dashed opacity-30" />
+            {/* Central Reactor */}
+            <View style={styles.reactorContainer}>
+                {/* Rings */}
+                <ReactorRing size={280} duration={10000} color="rgba(255,255,255,0.05)" />
+                <ReactorRing size={220} duration={8000} reverse color="rgba(255,255,255,0.1)" />
+                <ReactorRing size={180} duration={5000} color="rgba(234, 179, 8, 0.2)" />
+
+                {/* Core Image */}
+                <Animated.View entering={ZoomIn.springify()} style={styles.coreWrapper}>
+                    <Image 
+                        source={{ uri: 'https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?q=80&w=400' }} 
+                        style={styles.coreImage}
+                    />
+                    <LinearGradient colors={['transparent', 'rgba(0,0,0,0.5)']} style={StyleSheet.absoluteFill} />
                     
-                    {/* Central Image Preview */}
-                    <Animated.View entering={ZoomIn.springify()} className="w-40 h-40 rounded-[32px] overflow-hidden border-2 border-white/10 relative shadow-2xl shadow-yellow-500/20">
-                        <Image 
-                            source={{ uri: 'https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?q=80&w=400&auto=format&fit=crop' }} 
-                            className="w-full h-full opacity-80"
-                        />
-                        {/* Scanning Overlay */}
-                        {!uploadComplete && (
-                            <View className="absolute inset-0 bg-black/40 items-center justify-center backdrop-blur-sm">
-                                <ActivityIndicator size="large" color="#eab308" />
-                            </View>
-                        )}
-                        {uploadComplete && (
-                            <View className="absolute bottom-3 right-3 bg-green-500 rounded-full p-1">
-                                <CheckCircle2 size={12} color="black" />
-                            </View>
-                        )}
-                    </Animated.View>
-                </View>
-
-                {/* Progress Bar (MOVED OUTSIDE & MADE STATIC) */}
-                <View className="w-full max-w-[280px] mb-8">
-                    <View className="flex-row justify-between mb-2">
-                        <Text className="text-zinc-500 text-[10px] font-mono">ENCRYPTION</Text>
-                        <Text className="text-yellow-500 text-[10px] font-mono">{uploadComplete ? '100%' : '...45%'}</Text>
-                    </View>
-                    <View className="h-1 bg-zinc-800 rounded-full overflow-hidden">
-                        <Animated.View style={animatedProgress} className="h-full bg-yellow-500" />
-                    </View>
-                </View>
-
-                {/* --- Terminal Logs --- */}
-                <View className="w-full max-w-[320px] mb-8 pl-4 border-l-2 border-zinc-800 self-center">
-                    <LoadingStep label="Compressing image data..." delay={100} completed={true} />
-                    <LoadingStep label="Establishing secure uplink..." delay={800} completed={true} />
-                    <LoadingStep label="Identifying infrastructure..." delay={1500} completed={uploadComplete} />
-                </View>
-
+                    {!uploadComplete && (
+                        <View style={styles.loadingOverlay}>
+                            <ActivityIndicator size="large" color="#eab308" />
+                        </View>
+                    )}
+                    {uploadComplete && (
+                        <Animated.View entering={ZoomIn} style={styles.checkBadge}>
+                            <CheckCircle2 size={16} color="#000" />
+                        </Animated.View>
+                    )}
+                </Animated.View>
             </View>
 
-            {/* --- Prompt Input --- */}
-            <Animated.View entering={FadeInUp.delay(500).springify()} className="mb-4">
-                <BlurView intensity={20} className="rounded-[24px] overflow-hidden border border-white/10 bg-zinc-900/50">
-                    <View className="p-4">
-                        <View className="flex-row items-center space-x-2 mb-3">
-                            <Sparkles size={16} color="#eab308" />
-                            <Text className="text-zinc-300 text-xs font-bold uppercase tracking-wide">Add Context</Text>
-                        </View>
-                        <TextInput
-                            value={prompt}
-                            onChangeText={setPrompt}
-                            placeholder="e.g. 'Is this wiring safe for heavy rain?'"
-                            placeholderTextColor="#52525b"
-                            multiline
-                            className="text-white text-base h-16 font-medium"
-                            style={{ textAlignVertical: 'top' }}
-                        />
+            {/* Terminal Logs */}
+            <View style={styles.logContainer}>
+                <SystemLog text="Initializing secure handshake..." delay={200} />
+                <SystemLog text="Compressing visual data packets..." delay={800} />
+                <SystemLog text="Establishing link with AI Core..." delay={1500} />
+                {uploadComplete && <SystemLog text="Ready for analysis query." delay={0} />}
+            </View>
+
+            {/* Progress Bar */}
+            <View style={styles.progressContainer}>
+                <View style={styles.progressLabelRow}>
+                    <Text style={styles.progressLabel}>DATA TRANSFER</Text>
+                    <Text style={styles.progressValue}>{uploadComplete ? '100%' : 'UPLOADING...'}</Text>
+                </View>
+                <View style={styles.track}>
+                    <Animated.View style={[styles.fill, progressStyle]} />
+                </View>
+            </View>
+
+            {/* Context Input */}
+            <Animated.View entering={FadeInUp.delay(500).springify()} style={styles.inputWrapper}>
+                <BlurView intensity={20} tint="dark" style={styles.blurInput}>
+                    <View style={styles.inputHeader}>
+                        <Sparkles size={14} color="#eab308" />
+                        <Text style={styles.inputLabel}>ADD CONTEXT</Text>
                     </View>
-                    {/* Bottom Toolbar of Input */}
-                    <View className="bg-white/5 px-4 py-3 flex-row justify-between items-center">
-                         <View className="flex-row space-x-3">
-                            <Pressable><Command size={18} color="#71717a" /></Pressable>
-                            <Pressable><Database size={18} color="#71717a" /></Pressable>
-                         </View>
-                         <Text className="text-zinc-600 text-[10px]">AI-MODEL-01</Text>
+                    <TextInput
+                        value={prompt}
+                        onChangeText={setPrompt}
+                        placeholder="e.g. 'Is this wiring safe for heavy rain?'"
+                        placeholderTextColor="#52525b"
+                        multiline
+                        style={styles.textInput}
+                    />
+                    <View style={styles.inputFooter}>
+                        <View style={styles.footerIcons}>
+                            <FileText size={16} color="#71717a" />
+                            <Database size={16} color="#71717a" />
+                        </View>
+                        <Text style={styles.modelText}>MODEL: ENG-V4</Text>
                     </View>
                 </BlurView>
             </Animated.View>
 
-            {/* --- Action Button --- */}
-            <Animated.View entering={FadeInUp.delay(700).springify()} className="mb-6">
+            {/* Action Button */}
+            <Animated.View entering={FadeInUp.delay(700).springify()}>
                 <Pressable 
                     onPress={handleAnalyze}
                     disabled={!uploadComplete}
-                    className={`w-full py-4 rounded-2xl flex-row items-center justify-center space-x-2 ${
-                        uploadComplete ? 'bg-yellow-500 shadow-lg shadow-yellow-500/20' : 'bg-zinc-800 opacity-50'
-                    }`}
+                    style={({pressed}) => [
+                        styles.actionBtn,
+                        !uploadComplete && styles.btnDisabled,
+                        pressed && styles.btnPressed
+                    ]}
                 >
-                    <Cpu size={20} color={uploadComplete ? "black" : "#52525b"} />
-                    <Text className={`font-bold text-lg ${uploadComplete ? "text-black" : "text-zinc-500"}`}>
-                        {uploadComplete ? "Initialize Analysis" : "Processing..."}
+                    <Zap size={20} color={uploadComplete ? "#000" : "#52525b"} fill={uploadComplete ? "#000" : "transparent"} />
+                    <Text style={[styles.btnText, !uploadComplete && {color: '#52525b'}]}>
+                        {uploadComplete ? "INITIALIZE ANALYSIS" : "PROCESSING..."}
                     </Text>
-                    {uploadComplete && <ArrowRight size={20} color="black" strokeWidth={2.5} />}
+                    {uploadComplete && <ArrowRight size={20} color="#000" />}
                 </Pressable>
             </Animated.View>
 
@@ -222,3 +238,54 @@ export default function EngineScreen() {
     </View>
   );
 }
+
+// --- STYLES ---
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#000" },
+  content: { flex: 1, paddingHorizontal: 24, paddingBottom: 40 },
+  
+  // Header
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerTitle: { color: '#71717a', fontSize: 12, fontWeight: '800', letterSpacing: 1 },
+  statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 100, borderWidth: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
+  statusText: { fontSize: 10, fontWeight: '800' },
+
+  // Reactor
+  reactorContainer: { alignItems: 'center', justifyContent: 'center', height: 320, position: 'relative' },
+  ring: { position: 'absolute', borderRadius: 999, borderWidth: 1, borderStyle: 'dashed' },
+  coreWrapper: { width: 140, height: 140, borderRadius: 30, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)', position: 'relative' },
+  coreImage: { width: '100%', height: '100%', opacity: 0.8 },
+  loadingOverlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.4)' },
+  checkBadge: { position: 'absolute', bottom: 8, right: 8, backgroundColor: '#22c55e', padding: 4, borderRadius: 20 },
+
+  // Logs
+  logContainer: { marginBottom: 20, paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: 'rgba(255,255,255,0.1)' },
+  logRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 6 },
+  logText: { color: '#a1a1aa', fontSize: 12, fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace' },
+
+  // Progress
+  progressContainer: { marginBottom: 30 },
+  progressLabelRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
+  progressLabel: { color: '#52525b', fontSize: 10, fontWeight: '700', letterSpacing: 1 },
+  progressValue: { color: '#eab308', fontSize: 10, fontWeight: '700', fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace' },
+  track: { height: 4, backgroundColor: '#27272a', borderRadius: 2, overflow: 'hidden' },
+  fill: { height: '100%', backgroundColor: '#eab308' },
+
+  // Input
+  inputWrapper: { marginBottom: 20, borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
+  blurInput: { padding: 16, backgroundColor: 'rgba(255,255,255,0.03)' },
+  inputHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  inputLabel: { color: '#d4d4d8', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  textInput: { color: '#FFF', fontSize: 16, minHeight: 60, textAlignVertical: 'top' },
+  inputFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.05)' },
+  footerIcons: { flexDirection: 'row', gap: 12 },
+  modelText: { color: '#52525b', fontSize: 10, fontWeight: '700' },
+
+  // Button
+  actionBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: '#eab308', paddingVertical: 16, borderRadius: 16, shadowColor: '#eab308', shadowOpacity: 0.2, shadowRadius: 10 },
+  btnDisabled: { backgroundColor: '#27272a', shadowOpacity: 0 },
+  btnPressed: { opacity: 0.9, transform: [{scale: 0.98}] },
+  btnText: { color: '#000', fontSize: 14, fontWeight: '800', letterSpacing: 0.5 },
+});

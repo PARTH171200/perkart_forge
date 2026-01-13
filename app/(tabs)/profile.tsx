@@ -1,11 +1,13 @@
+import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from 'expo-router';
 import {
-  BarChart3,
+  BadgeCheck,
   Bell,
   ChevronRight,
   CreditCard,
   Crown,
+  FileText,
   HelpCircle,
   LogOut,
   Settings,
@@ -19,41 +21,64 @@ import {
   Image,
   Pressable,
   ScrollView,
+  StatusBar,
+  StyleSheet,
   Text,
   View
 } from 'react-native';
 import Animated, {
-  FadeInDown
+  FadeInDown,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Defs, Path, Pattern, Rect } from "react-native-svg";
 
 const { width } = Dimensions.get('window');
 
-// --- Mock Data ---
-const userProfile = {
+// --- 1. VISUAL ASSETS ---
+
+const GridBackground = () => (
+  <View style={StyleSheet.absoluteFill}>
+    <LinearGradient colors={['#000000', '#0a0a0a', '#101015']} style={StyleSheet.absoluteFill} />
+    <Svg height="100%" width="100%" style={{ opacity: 0.1 }}>
+      <Defs>
+        <Pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+          <Path d="M 20 0 L 0 0 0 20" fill="none" stroke="#333" strokeWidth="0.5" />
+        </Pattern>
+      </Defs>
+      <Rect width="100%" height="100%" fill="url(#grid)" />
+    </Svg>
+    <LinearGradient colors={['#000', 'transparent', '#000']} style={StyleSheet.absoluteFill} locations={[0, 0.5, 1]} />
+  </View>
+);
+
+// --- 2. DATA ---
+
+const USER_PROFILE = {
     name: "Alex Stratham",
     email: "alex.stratham@webora.com",
-    role: "Senior Architect",
-    memberSince: "2024",
+    role: "Premium Member",
+    id: "8821",
+    status: "Active",
     avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=80&w=400&auto=format&fit=crop"
 };
 
-const stats = [
+const STATS = [
     { label: "Scans", value: "1,204", icon: Zap, color: "#eab308" },
-    { label: "Reports", value: "84", icon: BarChart3, color: "#3b82f6" },
-    { label: "Efficiency", value: "94%", icon: ShieldCheck, color: "#22c55e" },
+    { label: "Reports", value: "84", icon: FileText, color: "#3b82f6" },
+    { label: "Rating", value: "98%", icon: ShieldCheck, color: "#22c55e" },
 ];
 
-const menuGroups = [
+// Simplified Menu Labels
+const MENU_GROUPS = [
     {
         title: "Account",
         items: [
-            { icon: User, label: "Personal Information", path: "/personal" },
-            { icon: CreditCard, label: "Subscription Plan", path: "/plans", badge: "PRO" },
+            { icon: User, label: "Personal Info", path: "/personal" },
+            { icon: CreditCard, label: "Subscription", path: "/plans", badge: "PRO" },
         ]
     },
     {
-        title: "Preferences",
+        title: "Settings",
         items: [
             { icon: Bell, label: "Notifications", path: "/notifications" },
             { icon: Settings, label: "App Settings", path: "/settings" },
@@ -67,153 +92,234 @@ const menuGroups = [
     }
 ];
 
+// --- 3. COMPONENTS ---
+
+const MenuItem = ({ item, isLast, onPress }: any) => (
+  <View>
+    <Pressable 
+        onPress={() => {
+            Haptics.selectionAsync();
+            onPress();
+        }}
+        style={({pressed}) => [
+            styles.menuItem,
+            pressed && { backgroundColor: 'rgba(255,255,255,0.05)' }
+        ]}
+    >
+        <View style={styles.menuLeft}>
+            <View style={styles.menuIconBox}>
+                <item.icon size={16} color="#d4d4d8" />
+            </View>
+            <Text style={styles.menuLabel}>{item.label}</Text>
+        </View>
+        
+        <View style={styles.menuRight}>
+            {item.badge && (
+                <View style={styles.badgeBox}>
+                    <Text style={styles.badgeText}>{item.badge}</Text>
+                </View>
+            )}
+            <ChevronRight size={14} color="#52525b" />
+        </View>
+    </Pressable>
+    {!isLast && <View style={styles.divider} />}
+  </View>
+);
+
+// --- 4. MAIN SCREEN ---
+
 export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
   return (
-    <View className="flex-1 bg-black">
-      {/* Background Ambience */}
-      <View className="absolute inset-0 z-0">
-        <LinearGradient
-          colors={['#000000', '#18181b', '#000000']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          className="flex-1"
-        />
-        <View className="absolute top-0 left-0 w-[400] h-[400] bg-blue-900/10 rounded-full blur-[120px]" />
-        <View className="absolute bottom-0 right-0 w-[300] h-[300] bg-yellow-600/5 rounded-full blur-[100px]" />
-      </View>
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" />
+      <GridBackground />
 
       <ScrollView 
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 120 }}
       >
-        {/* --- Header & Identity Card --- */}
+        
+        {/* --- Header & ID Card --- */}
         <Animated.View 
             entering={FadeInDown.duration(600)} 
-            style={{ paddingTop: insets.top + 20 }} 
-            className="px-6 mb-8"
+            style={[styles.header, { paddingTop: insets.top + 20 }]}
         >
-            <View className="flex-row justify-between items-center mb-6">
-                <Text className="text-white text-3xl font-bold">Profile</Text>
-                <Pressable className="bg-zinc-900/50 p-2.5 rounded-full border border-white/5">
+            <View style={styles.titleRow}>
+                <Text style={styles.screenTitle}>My Profile</Text>
+                <Pressable 
+                    onPress={() => router.push('/settings')}
+                    style={({pressed}) => [styles.settingsBtn, pressed && { opacity: 0.7 }]}
+                >
                     <Settings size={20} color="#a1a1aa" />
                 </Pressable>
             </View>
 
-            {/* The Identity Card */}
-            <View className="w-full bg-zinc-900 rounded-[32px] overflow-hidden border border-white/10 relative">
-                {/* Decorative Background inside card */}
-                <View className="absolute inset-0 bg-zinc-900">
-                     <View className="absolute top-0 right-0 w-32 h-32 bg-yellow-500/10 rounded-full blur-2xl -mr-10 -mt-10" />
-                     <View className="absolute bottom-0 left-0 w-32 h-32 bg-blue-500/10 rounded-full blur-2xl -ml-10 -mb-10" />
-                </View>
-
-                <View className="p-6 flex-row items-center">
-                    <View className="w-20 h-20 rounded-2xl overflow-hidden border-2 border-white/10 shadow-lg shadow-black/50">
-                        <Image 
-                            source={{ uri: userProfile.avatar }} 
-                            className="w-full h-full" 
-                        />
-                    </View>
-                    <View className="ml-5 flex-1">
-                        <View className="flex-row items-center mb-1">
-                            <Text className="text-white text-xl font-bold mr-2">{userProfile.name}</Text>
-                            <View className="bg-yellow-500/20 px-2 py-0.5 rounded border border-yellow-500/30">
-                                <Text className="text-yellow-500 text-[10px] font-bold uppercase tracking-wide">PRO</Text>
+            {/* Identity Card */}
+            <View style={styles.idCard}>
+                <View style={styles.idCardInner}>
+                    {/* Background Decor */}
+                    <View style={styles.idDecor} />
+                    
+                    <View style={styles.idContent}>
+                        {/* Avatar */}
+                        <View style={styles.avatarContainer}>
+                            <Image source={{ uri: USER_PROFILE.avatar }} style={styles.avatar} />
+                            <View style={styles.statusDot} />
+                        </View>
+                        
+                        {/* Info */}
+                        <View style={styles.infoContainer}>
+                            <View style={styles.nameRow}>
+                                <Text style={styles.name}>{USER_PROFILE.name}</Text>
+                                <BadgeCheck size={16} color="#eab308" fill="#eab308" fillOpacity={0.2} />
+                            </View>
+                            <Text style={styles.role}>{USER_PROFILE.role}</Text>
+                            <View style={styles.idRow}>
+                                <Text style={styles.idText}>ID: {USER_PROFILE.id}</Text>
+                                <View style={styles.dotSeparator} />
+                                <Text style={styles.clearanceText}>{USER_PROFILE.status}</Text>
                             </View>
                         </View>
-                        <Text className="text-zinc-400 text-sm mb-2">{userProfile.role}</Text>
-                        <Text className="text-zinc-600 text-xs">ID: 8821-X • Member since {userProfile.memberSince}</Text>
                     </View>
-                </View>
 
-                {/* Subscription Status Bar */}
-                <Pressable onPress={() => router.push('/plans')} className="bg-black/20 border-t border-white/5 px-6 py-4 flex-row justify-between items-center active:bg-black/40">
-                    <View className="flex-row items-center space-x-2">
-                        <Crown size={16} color="#eab308" />
-                        <Text className="text-zinc-300 text-xs font-medium">Premium Plan Active</Text>
-                    </View>
-                    <Text className="text-yellow-500 text-xs font-bold">Manage</Text>
-                </Pressable>
+                    {/* Subscription Strip */}
+                    <Pressable 
+                        onPress={() => router.push('/plans')} 
+                        style={({pressed}) => [styles.subStrip, pressed && { backgroundColor: 'rgba(0,0,0,0.3)' }]}
+                    >
+                        <View style={styles.subLeft}>
+                            <Crown size={14} color="#eab308" />
+                            <Text style={styles.subText}>Pro Plan Active</Text>
+                        </View>
+                        <Text style={styles.manageText}>MANAGE</Text>
+                    </Pressable>
+                </View>
             </View>
         </Animated.View>
 
-        {/* --- Performance Matrix (Stats) --- */}
-        <Animated.View entering={FadeInDown.delay(100).springify()} className="px-6 mb-8">
-            <Text className="text-zinc-500 text-xs font-bold uppercase tracking-widest mb-4">Performance</Text>
-            <View className="flex-row justify-between space-x-3">
-                {stats.map((stat, index) => (
-                    <View key={index} className="flex-1 bg-zinc-900/50 border border-white/5 rounded-2xl p-4 items-center">
-                        <View className="mb-2 p-2 rounded-full bg-white/5">
-                            <stat.icon size={18} color={stat.color} />
+        {/* --- Stats Matrix --- */}
+        <Animated.View entering={FadeInDown.delay(100).springify()} style={styles.statsContainer}>
+            <Text style={styles.sectionTitle}>YOUR STATS</Text>
+            <View style={styles.statsRow}>
+                {STATS.map((stat, index) => (
+                    <View key={index} style={styles.statCard}>
+                        <View style={[styles.statIconBox, { backgroundColor: 'rgba(255,255,255,0.05)' }]}>
+                            <stat.icon size={16} color={stat.color} />
                         </View>
-                        <Text className="text-white text-lg font-bold mb-0.5">{stat.value}</Text>
-                        <Text className="text-zinc-500 text-[10px] font-medium uppercase">{stat.label}</Text>
+                        <Text style={styles.statValue}>{stat.value}</Text>
+                        <Text style={styles.statLabel}>{stat.label}</Text>
                     </View>
                 ))}
             </View>
         </Animated.View>
 
-        {/* --- Settings Menu --- */}
-        <View className="px-6">
-            {menuGroups.map((group, groupIndex) => (
+        {/* --- Menus --- */}
+        <View style={styles.menuContainer}>
+            {MENU_GROUPS.map((group, groupIndex) => (
                 <Animated.View 
                     key={groupIndex} 
                     entering={FadeInDown.delay(200 + (groupIndex * 100)).springify()}
-                    className="mb-8"
+                    style={styles.menuGroup}
                 >
-                    <Text className="text-zinc-500 text-xs font-bold uppercase tracking-widest mb-4 ml-1">{group.title}</Text>
-                    <View className="bg-zinc-900/40 rounded-[24px] overflow-hidden border border-white/5">
+                    <Text style={styles.sectionTitle}>{group.title}</Text>
+                    <View style={styles.menuList}>
                         {group.items.map((item, itemIndex) => (
-                            <View key={itemIndex}>
-                                <Pressable 
-                                    onPress={() => router.push(item.path as any)}
-                                    className={`flex-row items-center justify-between p-5 active:bg-white/5`}
-                                >
-                                    <View className="flex-row items-center space-x-4">
-                                        <View className="w-9 h-9 rounded-full bg-zinc-800 items-center justify-center border border-zinc-700">
-                                            <item.icon size={18} color="#d4d4d8" />
-                                        </View>
-                                        <Text className="text-zinc-200 text-sm font-medium">{item.label}</Text>
-                                    </View>
-                                    
-                                    <View className="flex-row items-center space-x-2">
-                                        {item.badge && (
-                                            <View className="bg-yellow-500/10 px-2 py-1 rounded border border-yellow-500/20">
-                                                <Text className="text-yellow-500 text-[10px] font-bold">{item.badge}</Text>
-                                            </View>
-                                        )}
-                                        <ChevronRight size={16} color="#52525b" />
-                                    </View>
-                                </Pressable>
-                                {itemIndex < group.items.length - 1 && (
-                                    <View className="h-[1px] bg-white/5 ml-16" />
-                                )}
-                            </View>
+                            <MenuItem 
+                                key={itemIndex} 
+                                item={item} 
+                                isLast={itemIndex === group.items.length - 1} 
+                                onPress={() => router.push(item.path as any)} 
+                            />
                         ))}
                     </View>
                 </Animated.View>
             ))}
         </View>
 
-        {/* --- Logout & Version --- */}
-        <Animated.View entering={FadeInDown.delay(600)} className="px-6 mt-4 pb-10">
+        {/* --- Logout --- */}
+        <Animated.View entering={FadeInDown.delay(600)} style={styles.footer}>
             <Pressable 
-                onPress={() => router.replace('/auth/login')}
-                className="flex-row items-center justify-center space-x-2 py-4 rounded-2xl border border-red-500/20 bg-red-500/5 active:bg-red-500/10 mb-6"
+                onPress={() => {
+                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                    router.replace('/auth/login');
+                }}
+                style={({pressed}) => [styles.logoutBtn, pressed && { backgroundColor: 'rgba(239, 68, 68, 0.1)' }]}
             >
-                <LogOut size={18} color="#ef4444" />
-                <Text className="text-red-500 font-semibold text-sm">Log Out</Text>
+                <LogOut size={16} color="#ef4444" />
+                <Text style={styles.logoutText}>Log Out</Text>
             </Pressable>
             
-            <Text className="text-zinc-700 text-[10px] text-center font-mono">
-                Visual Forge v2.1.0 (Build 8821)
-            </Text>
+            <Text style={styles.versionText}>App Version 2.1.0</Text>
         </Animated.View>
 
       </ScrollView>
     </View>
   );
 }
+
+// --- STYLES ---
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#000" },
+  
+  // Header
+  header: { paddingHorizontal: 24, marginBottom: 32 },
+  titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 },
+  screenTitle: { color: '#FFF', fontSize: 32, fontWeight: '800' },
+  settingsBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.05)', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
+
+  // ID Card
+  idCard: { borderRadius: 24, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
+  idCardInner: { backgroundColor: '#09090b', position: 'relative' },
+  idDecor: { position: 'absolute', top: -50, right: -50, width: 200, height: 200, borderRadius: 100, backgroundColor: 'rgba(234, 179, 8, 0.05)' },
+  
+  idContent: { flexDirection: 'row', alignItems: 'center', padding: 24 },
+  avatarContainer: { width: 72, height: 72, borderRadius: 18, borderWidth: 2, borderColor: 'rgba(255,255,255,0.1)', position: 'relative', overflow: 'hidden' },
+  avatar: { width: '100%', height: '100%' },
+  statusDot: { position: 'absolute', bottom: 4, right: 4, width: 10, height: 10, borderRadius: 5, backgroundColor: '#22c55e', borderWidth: 2, borderColor: '#09090b' },
+  
+  infoContainer: { marginLeft: 16, flex: 1 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
+  name: { color: '#FFF', fontSize: 20, fontWeight: '800' },
+  role: { color: '#a1a1aa', fontSize: 14, marginBottom: 6 },
+  idRow: { flexDirection: 'row', alignItems: 'center' },
+  idText: { color: '#71717a', fontSize: 12, fontWeight: '600' },
+  dotSeparator: { width: 3, height: 3, borderRadius: 1.5, backgroundColor: '#52525b', marginHorizontal: 6 },
+  clearanceText: { color: '#eab308', fontSize: 12, fontWeight: '700' },
+
+  subStrip: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 14, backgroundColor: 'rgba(0,0,0,0.2)', borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.05)' },
+  subLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  subText: { color: '#d4d4d8', fontSize: 12, fontWeight: '500' },
+  manageText: { color: '#eab308', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+
+  // Stats
+  statsContainer: { paddingHorizontal: 24, marginBottom: 32 },
+  sectionTitle: { color: '#71717a', fontSize: 11, fontWeight: '700', letterSpacing: 1, marginBottom: 16, marginLeft: 4, textTransform: 'uppercase' },
+  statsRow: { flexDirection: 'row', gap: 12 },
+  statCard: { flex: 1, backgroundColor: 'rgba(255,255,255,0.03)', borderRadius: 16, padding: 16, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
+  statIconBox: { padding: 8, borderRadius: 100, marginBottom: 8 },
+  statValue: { color: '#FFF', fontSize: 18, fontWeight: '800', marginBottom: 2 },
+  statLabel: { color: '#71717a', fontSize: 10, fontWeight: '700' },
+
+  // Menus
+  menuContainer: { paddingHorizontal: 24 },
+  menuGroup: { marginBottom: 32 },
+  menuList: { backgroundColor: 'rgba(255,255,255,0.03)', borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
+  menuItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16 },
+  menuLeft: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  menuIconBox: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.05)', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
+  menuLabel: { color: '#e4e4e7', fontSize: 14, fontWeight: '500' },
+  menuRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  badgeBox: { backgroundColor: 'rgba(234, 179, 8, 0.1)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, borderWidth: 1, borderColor: 'rgba(234, 179, 8, 0.2)' },
+  badgeText: { color: '#eab308', fontSize: 10, fontWeight: '800' },
+  divider: { height: 1, backgroundColor: 'rgba(255,255,255,0.05)', marginLeft: 64 },
+
+  // Footer
+  footer: { paddingHorizontal: 24, marginTop: 8, alignItems: 'center' },
+  logoutBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 16, borderRadius: 16, backgroundColor: 'rgba(239, 68, 68, 0.05)', borderWidth: 1, borderColor: 'rgba(239, 68, 68, 0.15)', marginBottom: 24, width: '100%' },
+  logoutText: { color: '#ef4444', fontSize: 14, fontWeight: '700' },
+  versionText: { color: '#52525b', fontSize: 10 },
+});

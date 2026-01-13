@@ -1,30 +1,150 @@
+import { BlurView } from "expo-blur";
+import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import {
   ArrowRight,
-  Eye,
-  EyeOff,
+  Cpu,
   Key,
   Lock,
   Mail
 } from "lucide-react-native";
-import { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Dimensions,
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
 import Animated, {
-  FadeInDown,
-  FadeInUp,
-  Layout
+  Easing,
+  FadeIn,
+  interpolate,
+  Layout,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSpring,
+  withTiming,
 } from "react-native-reanimated";
+import Svg, { Defs, Path, Pattern, Rect } from "react-native-svg";
 
-const { width } = Dimensions.get("window");
+const { width, height } = Dimensions.get("window");
+
+// --- 1. VISUAL ASSETS (Shared Identity) ---
+
+const GridBackground = () => {
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <LinearGradient colors={["#000000", "#0a0a0a", "#050510"]} style={StyleSheet.absoluteFill} />
+      <Svg height="100%" width="100%" style={{ opacity: 0.15 }}>
+        <Defs>
+          <Pattern id="smallGrid" width="20" height="20" patternUnits="userSpaceOnUse">
+            <Path d="M 20 0 L 0 0 0 20" fill="none" stroke="#00F0FF" strokeWidth="0.5" />
+          </Pattern>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#smallGrid)" />
+      </Svg>
+      <LinearGradient colors={["#000", "transparent", "#000"]} style={StyleSheet.absoluteFill} />
+    </View>
+  );
+};
+
+// Animated Rotating Ring (Bottom Left this time)
+const CoreReactor = () => {
+  const rotation = useSharedValue(0);
+  useEffect(() => {
+    rotation.value = withRepeat(withTiming(360, { duration: 12000, easing: Easing.linear }), -1, false);
+  }, []);
+  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${rotation.value}deg` }] }));
+
+  return (
+    <View style={styles.coreContainer}>
+      <Animated.View style={[styles.coreRing, style]}>
+        <LinearGradient
+          colors={["#00F0FF", "transparent", "#7000FF"]} // Cyan to Purple
+          style={{ flex: 1, borderRadius: 150 }}
+          start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+        />
+      </Animated.View>
+      <BlurView intensity={40} style={StyleSheet.absoluteFill} tint="dark" />
+    </View>
+  );
+};
+
+// --- 2. COMPONENTS ---
+
+// The "Bracket" Input (Cyber Style)
+const CyberInput = ({ icon: Icon, label, placeholder, value, onChangeText, secureTextEntry, delay = 0, keyboardType = 'default' }: any) => {
+  const [isFocused, setIsFocused] = useState(false);
+  const focusAnim = useSharedValue(0);
+
+  useEffect(() => {
+    focusAnim.value = withTiming(isFocused ? 1 : 0, { duration: 300 });
+  }, [isFocused]);
+
+  const bracketStyle = (direction: 'left' | 'right') => useAnimatedStyle(() => ({
+    opacity: focusAnim.value,
+    transform: [{ translateX: interpolate(focusAnim.value, [0, 1], [direction === 'left' ? -10 : 10, 0]) }],
+  }));
+
+  return (
+    <Animated.View entering={FadeIn.delay(delay).springify()} style={styles.inputWrapper}>
+      <Text style={styles.inputLabel}>{label}</Text>
+      <View style={[styles.inputContainer, isFocused && styles.inputFocused]}>
+        <Animated.View style={[styles.bracket, styles.bracketLeft, bracketStyle('left')]} />
+        <Icon size={20} color={isFocused ? "#00F0FF" : "#555"} style={styles.inputIcon} />
+        <TextInput
+          style={styles.textInput}
+          placeholder={placeholder}
+          placeholderTextColor="#444"
+          value={value}
+          onChangeText={onChangeText}
+          secureTextEntry={secureTextEntry}
+          keyboardType={keyboardType}
+          onFocus={() => { setIsFocused(true); Haptics.selectionAsync(); }}
+          onBlur={() => setIsFocused(false)}
+          autoCapitalize="none"
+        />
+        <Animated.View style={[styles.bracket, styles.bracketRight, bracketStyle('right')]} />
+      </View>
+    </Animated.View>
+  );
+};
+
+// Password Strength Analyzer (New Feature)
+const SecurityAnalyzer = ({ password }: { password: string }) => {
+  const strength = Math.min(password.length / 8, 1); // Simple logic for demo
+  const color = strength < 0.5 ? '#FF003C' : strength < 0.8 ? '#FFBD2E' : '#00F0FF';
+  const label = strength < 0.5 ? 'WEAK' : strength < 0.8 ? 'MODERATE' : 'SECURE';
+
+  const widthStyle = useAnimatedStyle(() => ({
+    width: withSpring(`${strength * 100}%`, { damping: 20 }),
+    backgroundColor: withTiming(color),
+  }));
+
+  if (password.length === 0) return null;
+
+  return (
+    <Animated.View entering={FadeIn} layout={Layout.springify()} style={styles.securityContainer}>
+      <View style={styles.securityHeader}>
+        <Text style={styles.securityLabel}>PASSWORD SECURITY:</Text>
+        <Text style={[styles.securityValue, { color }]}>{label}</Text>
+      </View>
+      <View style={styles.securityBarBg}>
+        <Animated.View style={[styles.securityBarFill, widthStyle]} />
+      </View>
+    </Animated.View>
+  );
+};
+
+// --- 3. MAIN SCREEN ---
 
 export default function Signup() {
   const router = useRouter();
@@ -32,190 +152,208 @@ export default function Signup() {
   const [password, setPassword] = useState("");
   const [accessCode, setAccessCode] = useState("");
   const [showAccessCode, setShowAccessCode] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-
-  // Focus states for animations
-  const [focusedInput, setFocusedInput] = useState<string | null>(null);
 
   const handleSignup = () => {
-    // Add haptic feedback or validation logic here
-    console.log({ email, password, accessCode });
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     router.replace("/home");
   };
 
-  // Reusable Input Component to keep code clean
-  const PremiumInput = ({ 
-    icon: Icon, 
-    placeholder, 
-    value, 
-    onChangeText, 
-    secureTextEntry = false,
-    fieldKey,
-    isPasswordToggle = false
-  }: any) => {
-    const isFocused = focusedInput === fieldKey;
-    
-    return (
-      <Animated.View 
-        entering={FadeInDown.delay(fieldKey === 'email' ? 200 : fieldKey === 'password' ? 300 : 400).springify()}
-        layout={Layout.springify()}
-        className="mb-5"
-      >
-        <Text className={`text-xs font-medium mb-2 ml-1 ${isFocused ? 'text-yellow-400' : 'text-gray-400'}`}>
-          {fieldKey === 'access' ? 'Corporate Access Code' : fieldKey.charAt(0).toUpperCase() + fieldKey.slice(1)}
-        </Text>
-        
-        <View 
-          className={`
-            flex-row items-center px-4 py-4 rounded-2xl border
-            ${isFocused ? 'border-yellow-500/50 bg-yellow-500/5' : 'border-white/10 bg-zinc-900/80'}
-          `}
-        >
-          <Icon size={20} color={isFocused ? "#EAB308" : "#71717a"} />
-          
-          <TextInput
-            value={value}
-            onChangeText={onChangeText}
-            placeholder={placeholder}
-            placeholderTextColor="#52525b"
-            secureTextEntry={secureTextEntry && !showPassword}
-            onFocus={() => setFocusedInput(fieldKey)}
-            onBlur={() => setFocusedInput(null)}
-            autoCapitalize="none"
-            className="flex-1 ml-3 text-white text-base font-medium"
-          />
-
-          {isPasswordToggle && (
-            <Pressable onPress={() => setShowPassword(!showPassword)}>
-              {showPassword ? (
-                <EyeOff size={20} color="#71717a" />
-              ) : (
-                <Eye size={20} color="#71717a" />
-              )}
-            </Pressable>
-          )}
-        </View>
-      </Animated.View>
-    );
-  };
-
   return (
-    <View className="flex-1 bg-black">
-      {/* Background Gradient Mesh */}
-      <View className="absolute inset-0 z-0">
-        <LinearGradient
-          colors={['#000000', '#1c1917', '#000000']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          className="flex-1"
-        />
-        {/* Subtle decorative orb */}
-        <View className="absolute top-[-100] right-[-50] w-96 h-96 bg-yellow-600/20 rounded-full blur-3xl" />
-        <View className="absolute bottom-[-100] left-[-50] w-96 h-96 bg-blue-900/10 rounded-full blur-3xl" />
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" />
+      <GridBackground />
+      
+      {/* Background Decor (Bottom Left) */}
+      <View style={styles.corePosition}>
+        <CoreReactor />
       </View>
 
-      <KeyboardAvoidingView
+      <KeyboardAvoidingView 
         behavior={Platform.OS === "ios" ? "padding" : "height"}
-        className="flex-1 z-10"
+        style={{ flex: 1 }}
       >
-        <View className="flex-1 px-6 justify-center">
+        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
           
-          {/* Header Section */}
-          <Animated.View entering={FadeInDown.delay(100).springify()} className="mb-10">
-            <View className="w-12 h-12 bg-yellow-500 rounded-xl mb-6 items-center justify-center shadow-lg shadow-yellow-500/20">
-               <View className="w-6 h-6 border-2 border-black rounded-md" />
+          {/* Header */}
+          <Animated.View entering={FadeIn.delay(200).springify()} style={styles.header}>
+            <View style={styles.iconBadge}>
+               <Cpu size={24} color="#000" />
             </View>
-            <Text className="text-white text-4xl font-bold mb-2 tracking-tight">
-              Create Account
-            </Text>
-            <Text className="text-zinc-400 text-base leading-6">
-              Join the exclusive network of{"\n"}global innovators.
-            </Text>
+            <Text style={styles.title}>Initialize Profile</Text>
+            <Text style={styles.subtitle}>Join the network to start building.</Text>
           </Animated.View>
 
-          {/* Form Section */}
-          <View>
-            <PremiumInput 
-              fieldKey="email"
-              icon={Mail}
-              placeholder="name@company.com"
-              value={email}
-              onChangeText={setEmail}
-            />
+          {/* Form Card */}
+          <View style={styles.terminalCard}>
+            <View style={styles.terminalHeader}>
+              <View style={styles.dotRow}>
+                <View style={[styles.dot, {backgroundColor: '#FF5F56'}]} />
+                <View style={[styles.dot, {backgroundColor: '#FFBD2E'}]} />
+              </View>
+              <Text style={styles.terminalId}>REGISTRATION_PROTOCOL_V2</Text>
+            </View>
 
-            <PremiumInput 
-              fieldKey="password"
-              icon={Lock}
-              placeholder="••••••••••••"
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry={true}
-              isPasswordToggle={true}
-            />
-
-            {/* Conditional Access Code */}
-            {showAccessCode ? (
-              <PremiumInput 
-                fieldKey="access"
-                icon={Key}
-                placeholder="Enter corporate code"
-                value={accessCode}
-                onChangeText={setAccessCode}
+            <View style={styles.formContent}>
+              <CyberInput 
+                delay={300}
+                icon={Mail}
+                label="Email"
+                placeholder="founder@startup.com"
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
               />
-            ) : (
-              <Animated.View entering={FadeInUp} layout={Layout.springify()}>
-                <Pressable
-                  onPress={() => setShowAccessCode(true)}
-                  className="mb-6 flex-row items-center self-start"
-                >
-                  <View className="w-1 h-1 rounded-full bg-yellow-500 mr-2" />
-                  <Text className="text-yellow-500/80 text-sm font-medium">
-                    I have a corporate access code
-                  </Text>
-                </Pressable>
-              </Animated.View>
-            )}
 
-            {/* Premium Button */}
-            <Animated.View 
-              entering={FadeInDown.delay(500).springify()}
-              className="mt-4"
-            >
-              <Pressable
-                onPress={handleSignup}
-                className="overflow-hidden rounded-2xl shadow-lg shadow-yellow-500/20"
-              >
-                <LinearGradient
-                  colors={['#EAB308', '#CA8A04']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  className="py-4 px-6 flex-row items-center justify-center"
-                >
-                  <Text className="text-black text-lg font-bold mr-2">
-                    Get Started
-                  </Text>
-                  <ArrowRight size={20} color="black" strokeWidth={2.5} />
-                </LinearGradient>
-              </Pressable>
-            </Animated.View>
+              <CyberInput 
+                delay={400}
+                icon={Lock}
+                label="Password"
+                placeholder="Create a secure password"
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry
+              />
+              
+              <SecurityAnalyzer password={password} />
 
-            {/* Footer */}
-            <Animated.View 
-              entering={FadeInDown.delay(600)} 
-              className="flex-row justify-center mt-8"
-            >
-              <Text className="text-zinc-500 mr-2">
-                Already a member?
-              </Text>
-              <Pressable onPress={() => router.push("/auth/login")}>
-                <Text className="text-yellow-500 font-semibold border-b border-yellow-500/30">
-                  Sign In
-                </Text>
-              </Pressable>
-            </Animated.View>
+              {/* Access Code Toggle */}
+              {showAccessCode ? (
+                 <CyberInput 
+                    delay={100}
+                    icon={Key}
+                    label="Corporate Access Code"
+                    placeholder="ENTER_CODE"
+                    value={accessCode}
+                    onChangeText={setAccessCode}
+                 />
+              ) : (
+                <Animated.View entering={FadeIn.delay(500)} layout={Layout.springify()}>
+                   <Pressable 
+                      onPress={() => {
+                          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                          setShowAccessCode(true);
+                      }}
+                      style={styles.accessToggle}
+                   >
+                      <View style={styles.radioCircle} />
+                      <Text style={styles.accessText}>I have a corporate invite code</Text>
+                   </Pressable>
+                </Animated.View>
+              )}
+            </View>
           </View>
-        </View>
+
+          {/* Action Buttons */}
+          <Animated.View entering={FadeIn.delay(600)} style={styles.footer}>
+            <Pressable 
+              onPress={handleSignup}
+              style={({pressed}) => [
+                styles.primaryBtn,
+                pressed && { transform: [{scale: 0.98}], opacity: 0.9 }
+              ]}
+            >
+              <LinearGradient
+                colors={['#00F0FF', '#0044FF']}
+                start={{x: 0, y: 0}} end={{x: 1, y: 0}}
+                style={StyleSheet.absoluteFill}
+              />
+              <Text style={styles.btnText}>Create Account</Text>
+              <ArrowRight size={20} color="#000" style={{ marginLeft: 8 }} />
+            </Pressable>
+
+            <View style={styles.loginRow}>
+              <Text style={styles.mutedText}>Already registered?</Text>
+              <Pressable onPress={() => router.push("/auth/login")}>
+                <Text style={styles.linkText}>Log In</Text>
+              </Pressable>
+            </View>
+          </Animated.View>
+
+        </ScrollView>
       </KeyboardAvoidingView>
     </View>
   );
 }
+
+// --- STYLES ---
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#000" },
+  scrollContent: { flexGrow: 1, justifyContent: "center", padding: 24, paddingBottom: 50 },
+  
+  // Visuals
+  corePosition: { position: 'absolute', bottom: -100, left: -100 },
+  coreContainer: { width: 400, height: 400, justifyContent: 'center', alignItems: 'center' },
+  coreRing: { width: 300, height: 300, borderRadius: 150, opacity: 0.5 },
+
+  // Header
+  header: { marginBottom: 32 },
+  iconBadge: { 
+    width: 48, height: 48, backgroundColor: '#00F0FF', borderRadius: 12, 
+    justifyContent: 'center', alignItems: 'center', marginBottom: 16,
+    shadowColor: '#00F0FF', shadowOpacity: 0.5, shadowRadius: 10
+  },
+  title: { color: '#FFF', fontSize: 32, fontWeight: '800', marginBottom: 8, letterSpacing: 0.5 },
+  subtitle: { color: '#888', fontSize: 16, fontWeight: '400' },
+
+  // Terminal Card
+  terminalCard: {
+    backgroundColor: 'rgba(15, 15, 20, 0.8)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 16, overflow: 'hidden', marginBottom: 32
+  },
+  terminalHeader: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    paddingHorizontal: 16, paddingVertical: 12,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)'
+  },
+  dotRow: { flexDirection: 'row', gap: 6 },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  terminalId: { color: 'rgba(255,255,255,0.3)', fontSize: 10, fontWeight: '700', letterSpacing: 1 },
+  formContent: { padding: 24 },
+
+  // Inputs
+  inputWrapper: { marginBottom: 20 },
+  inputLabel: { color: '#888', fontSize: 12, fontWeight: '600', marginBottom: 8 },
+  inputContainer: {
+    flexDirection: 'row', alignItems: 'center', height: 52,
+    backgroundColor: 'rgba(0,0,0,0.3)', borderRadius: 6,
+    paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: '#333'
+  },
+  inputFocused: { borderBottomColor: '#00F0FF', backgroundColor: 'rgba(0, 240, 255, 0.05)' },
+  inputIcon: { opacity: 0.8 },
+  textInput: { flex: 1, color: '#FFF', fontSize: 16, marginLeft: 10 },
+  bracket: { position: 'absolute', width: 6, height: 12, borderColor: '#00F0FF', opacity: 0 },
+  bracketLeft: { left: 0, borderLeftWidth: 2, borderTopWidth: 2, borderBottomWidth: 2, height: '60%' },
+  bracketRight: { right: 0, borderRightWidth: 2, borderTopWidth: 2, borderBottomWidth: 2, height: '60%' },
+
+  // Security Bar
+  securityContainer: { marginTop: -10, marginBottom: 24 },
+  securityHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
+  securityLabel: { color: '#444', fontSize: 10, fontWeight: '700' },
+  securityValue: { fontSize: 10, fontWeight: '800' },
+  securityBarBg: { height: 4, backgroundColor: '#222', borderRadius: 2, overflow: 'hidden' },
+  securityBarFill: { height: '100%' },
+
+  // Access Toggle
+  accessToggle: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8 },
+  radioCircle: { 
+    width: 16, height: 16, borderRadius: 8, borderWidth: 1, borderColor: '#00F0FF', 
+    marginRight: 10, backgroundColor: 'rgba(0,240,255,0.1)' 
+  },
+  accessText: { color: '#00F0FF', fontSize: 14, fontWeight: '600' },
+
+  // Footer
+  footer: {},
+  primaryBtn: {
+    height: 56, borderRadius: 12, overflow: 'hidden',
+    flexDirection: 'row', justifyContent: 'center', alignItems: 'center',
+    shadowColor: '#00F0FF', shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3, shadowRadius: 10, marginBottom: 24
+  },
+  btnText: { color: '#000', fontSize: 16, fontWeight: 'bold' },
+  loginRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
+  mutedText: { color: '#666', fontSize: 14, marginRight: 6 },
+  linkText: { color: '#00F0FF', fontSize: 14, fontWeight: 'bold' },
+});

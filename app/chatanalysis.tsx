@@ -1,266 +1,383 @@
+import { BlurView } from "expo-blur";
+import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from 'expo-router';
-import {
-    ArrowLeft,
-    Bot,
-    Copy,
-    MoreHorizontal,
-    Paperclip,
-    Send,
-    ThumbsDown,
-    ThumbsUp,
-    User
-} from "lucide-react-native";
-import { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
     Dimensions,
     Image,
     KeyboardAvoidingView,
     Platform,
     Pressable,
-    SafeAreaView,
     ScrollView,
+    StatusBar,
+    StyleSheet,
     Text,
     TextInput,
-    View
+    View,
 } from 'react-native';
 import Animated, {
     FadeInUp,
-    Layout
+    Layout,
+    useAnimatedStyle,
+    useSharedValue,
+    withRepeat,
+    withSequence,
+    withTiming,
 } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+// FIX: Imported SafeAreaView from here
+import {
+    ArrowLeft,
+    Copy,
+    Cpu,
+    MoreHorizontal,
+    Paperclip,
+    Send,
+    Sparkles,
+    ThumbsDown,
+    ThumbsUp,
+} from "lucide-react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Defs, Path, Pattern, Rect } from "react-native-svg";
 
 const { width } = Dimensions.get('window');
 
-// --- Mock AI Response Data ---
-const MOCK_AI_RESPONSE = `Based on the visual data, this is an **Overhead Power Distribution Unit** with evident wear on the insulator coatings.
+// --- 1. VISUAL ASSETS ---
 
-### **Key Issues Detected:**
-1.  **Insulator Degradation:** The ceramic discs show signs of flashover damage.
-2.  **Vegetation Encroachment:** Tree branches are within the 2-meter safety clearance zone.
+const GridBackground = () => (
+  <View style={StyleSheet.absoluteFill}>
+    <LinearGradient colors={['#000000', '#0a0a0a', '#101015']} style={StyleSheet.absoluteFill} />
+    <Svg height="100%" width="100%" style={{ opacity: 0.1 }}>
+      <Defs>
+        <Pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+          <Path d="M 20 0 L 0 0 0 20" fill="none" stroke="#eab308" strokeWidth="0.5" />
+        </Pattern>
+      </Defs>
+      <Rect width="100%" height="100%" fill="url(#grid)" />
+    </Svg>
+  </View>
+);
 
-### **Recommended Solutions:**
-* **Immediate:** Schedule vegetation trimming (Sector 4).
-* **Upgrade:** Replace ceramic insulators with **Polymer Composite** alternatives to reduce weight and improve hydrophobicity.
+// Animated "Thinking" Core
+const NeuralCore = ({ isThinking }: { isThinking: boolean }) => {
+    const scale = useSharedValue(1);
+    const opacity = useSharedValue(0.5);
 
-I have also found 3 similar case studies from *Germany* and *South Korea* regarding subterranean conversion for this voltage class. Would you like to see the cost-benefit analysis?`;
+    useEffect(() => {
+        if (isThinking) {
+            scale.value = withRepeat(
+                withSequence(withTiming(1.2, { duration: 500 }), withTiming(1, { duration: 500 })),
+                -1, true
+            );
+            opacity.value = withRepeat(
+                withSequence(withTiming(1, { duration: 500 }), withTiming(0.5, { duration: 500 })),
+                -1, true
+            );
+        } else {
+            scale.value = withTiming(1);
+            opacity.value = withTiming(0.5);
+        }
+    }, [isThinking]);
 
-// --- Components ---
+    const animatedStyle = useAnimatedStyle(() => ({
+        transform: [{ scale: scale.value }],
+        opacity: opacity.value
+    }));
 
-const ChatBubble = ({ isAi, content, imageUri }: { isAi: boolean, content: string, imageUri?: string }) => {
+    return (
+        <View style={styles.coreContainer}>
+            <Animated.View style={[styles.coreGlow, animatedStyle]} />
+            <Cpu size={20} color={isThinking ? "#eab308" : "#71717a"} />
+        </View>
+    );
+};
+
+// --- 2. COMPONENTS ---
+
+const MOCK_RESPONSE = `Analysis Complete.
+
+**Detected Object:** Power Distribution Unit.
+
+**Issues Found:**
+1. **Broken Parts:** The ceramic insulators are cracked.
+2. **Blocked Path:** Tree branches are too close to the wires (Safety Hazard).
+
+**Recommended Fixes:**
+* **Immediate:** Trim the vegetation in Sector 4.
+* **Upgrade:** Switch to Polymer insulators for better durability.
+
+I found 3 similar cases from Germany. Should I load the cost analysis?`;
+
+const ChatBubble = ({ message, isLast }: any) => {
+    const isAi = message.isAi;
+    
     return (
         <Animated.View 
             entering={FadeInUp.springify()} 
             layout={Layout.springify()}
-            className={`flex-row mb-6 ${isAi ? 'justify-start' : 'justify-end'}`}
+            style={[
+                styles.bubbleWrapper, 
+                isAi ? styles.bubbleLeft : styles.bubbleRight
+            ]}
         >
             {isAi && (
-                <View className="w-8 h-8 rounded-full bg-yellow-500 items-center justify-center mr-3 mt-1 shadow-lg shadow-yellow-500/20">
-                    <Bot size={18} color="black" />
+                <View style={styles.avatarAi}>
+                    <Sparkles size={14} color="#000" />
                 </View>
             )}
 
-            <View className={`max-w-[85%] rounded-2xl p-4 ${
-                isAi ? 'bg-zinc-900 border border-zinc-800' : 'bg-[#eab308] border border-yellow-600'
-            }`}>
-                {/* Image Attachment (User Side) */}
-                {imageUri && (
-                    <View className="mb-3 rounded-xl overflow-hidden border border-black/10">
-                        <Image 
-                            source={{ uri: imageUri }} 
-                            className="w-full h-48"
-                            style={{ resizeMode: 'cover' }}
-                        />
+            <View style={[
+                styles.bubbleContainer, 
+                isAi ? styles.containerAi : styles.containerUser
+            ]}>
+                {/* Image Attachment */}
+                {message.image && (
+                    <View style={styles.imageWrapper}>
+                        <Image source={{ uri: message.image }} style={styles.msgImage} />
+                        <View style={styles.imageOverlay}>
+                            <Text style={styles.imageLabel}>IMG_SCAN_001.JPG</Text>
+                        </View>
                     </View>
                 )}
 
                 {/* Text Content */}
-                <Text className={`text-sm leading-6 ${isAi ? 'text-zinc-300' : 'text-black font-medium'}`}>
-                    {/* Simple formatting for bold text */}
-                    {content.split('**').map((part, index) => (
-                        index % 2 === 1 ? <Text key={index} className="font-bold text-white">{part}</Text> : part
+                <Text style={[styles.msgText, isAi ? styles.textAi : styles.textUser]}>
+                    {/* Simple parser for bold text */}
+                    {message.text.split('**').map((part: string, index: number) => (
+                        index % 2 === 1 ? <Text key={index} style={styles.boldText}>{part}</Text> : part
                     ))}
+                    {isAi && isLast && <Text style={styles.cursor}> ▍</Text>}
                 </Text>
 
                 {/* AI Footer Actions */}
                 {isAi && (
-                    <View className="flex-row items-center space-x-4 mt-4 pt-3 border-t border-white/5">
-                        <Pressable><Copy size={14} color="#71717a" /></Pressable>
-                        <Pressable><ThumbsUp size={14} color="#71717a" /></Pressable>
-                        <Pressable><ThumbsDown size={14} color="#71717a" /></Pressable>
-                        <View className="flex-1" />
-                        <Text className="text-zinc-600 text-[10px]">AI-MODEL-V2</Text>
+                    <View style={styles.aiFooter}>
+                        <Pressable style={styles.actionIcon}><Copy size={12} color="#71717a" /></Pressable>
+                        <Pressable style={styles.actionIcon}><ThumbsUp size={12} color="#71717a" /></Pressable>
+                        <Pressable style={styles.actionIcon}><ThumbsDown size={12} color="#71717a" /></Pressable>
                     </View>
                 )}
             </View>
-
-            {!isAi && (
-                <View className="w-8 h-8 rounded-full bg-zinc-800 items-center justify-center ml-3 mt-1 border border-zinc-700">
-                    <User size={18} color="#d4d4d8" />
-                </View>
-            )}
         </Animated.View>
     );
 };
 
+// --- 3. MAIN SCREEN ---
+
 export default function ChatAnalysisScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollView>(null);
   
+  const [inputText, setInputText] = useState('');
+  const [isTyping, setIsTyping] = useState(true); // Start true to show demo
   const [messages, setMessages] = useState<any[]>([
     { 
         id: 1, 
         isAi: false, 
-        text: "Analyze this infrastructure and check for safety compliance. What are the best modern alternatives?", 
-        image: 'https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?q=80&w=400&auto=format&fit=crop' 
+        text: "Scan this image. Is it safe?", 
+        image: 'https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?q=80&w=400' 
     }
   ]);
-  const [inputText, setInputText] = useState('');
-  const [isTyping, setIsTyping] = useState(true);
   const [streamedText, setStreamedText] = useState('');
 
-  // Simulate AI Streaming Response
+  // Streaming Effect Simulation
   useEffect(() => {
+    if (!isTyping) return;
+
     let i = 0;
     const interval = setInterval(() => {
-        setStreamedText(MOCK_AI_RESPONSE.slice(0, i));
+        setStreamedText(MOCK_RESPONSE.slice(0, i));
         i++;
-        if (i > MOCK_AI_RESPONSE.length) {
+        if (i > MOCK_RESPONSE.length) {
             clearInterval(interval);
             setIsTyping(false);
-            // Add final message to state properly
-            setMessages(prev => [...prev, { id: 2, isAi: true, text: MOCK_AI_RESPONSE }]);
-            setStreamedText(''); // Clear stream buffer
+            setMessages(prev => [...prev, { id: Date.now(), isAi: true, text: MOCK_RESPONSE }]);
+            setStreamedText(''); 
         }
-        // Auto-scroll to bottom
-        scrollViewRef.current?.scrollToEnd({ animated: true });
-    }, 15); // Speed of typing
+        scrollRef.current?.scrollToEnd({ animated: true });
+    }, 20); // Typing speed
 
     return () => clearInterval(interval);
-  }, []);
+  }, [isTyping]);
 
   const handleSend = () => {
     if (!inputText.trim()) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     
     const newMsg = { id: Date.now(), isAi: false, text: inputText };
     setMessages(prev => [...prev, newMsg]);
     setInputText('');
     
-    // Simulate AI Reply delay
+    // Trigger AI response
     setTimeout(() => {
         setIsTyping(true);
-        // Reset streaming logic here for real API...
-    }, 1000);
+    }, 800);
   };
 
   return (
-    <View className="flex-1 bg-black">
-      {/* Background Ambience */}
-      <View className="absolute inset-0 z-0">
-        <LinearGradient
-            colors={['#000000', '#18181b', '#000000']}
-            className="flex-1"
-        />
-      </View>
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" />
+      <GridBackground />
 
-      <SafeAreaView className="flex-1">
+      <SafeAreaView style={{ flex: 1 }}>
+        
         {/* --- Header --- */}
-        <View className="px-4 py-3 border-b border-white/5 flex-row items-center justify-between bg-black/80">
-            <Pressable onPress={() => router.back()} className="p-2 rounded-full bg-zinc-900">
-                <ArrowLeft size={20} color="white" />
+        <View style={styles.header}>
+            <Pressable onPress={() => router.back()} style={styles.backBtn}>
+                <ArrowLeft size={20} color="#FFF" />
             </Pressable>
             
-            <View className="items-center">
-                <View className="flex-row items-center space-x-2">
-                    <Text className="text-white font-bold text-base">Visual Forge AI</Text>
-                    <View className="bg-green-500/20 px-1.5 py-0.5 rounded border border-green-500/30">
-                        <Text className="text-green-500 text-[8px] font-bold">ONLINE</Text>
+            <View style={styles.headerCenter}>
+                <NeuralCore isThinking={isTyping} />
+                <View>
+                    <Text style={styles.headerTitle}>AI Architect</Text>
+                    <View style={styles.statusRow}>
+                        <View style={[styles.statusDot, { backgroundColor: isTyping ? '#eab308' : '#22c55e' }]} />
+                        <Text style={styles.statusText}>{isTyping ? 'PROCESSING...' : 'ONLINE'}</Text>
                     </View>
                 </View>
-                <Text className="text-zinc-500 text-[10px]">Engineering Model 2.4</Text>
             </View>
 
-            <Pressable className="p-2">
-                <MoreHorizontal size={20} color="white" />
+            <Pressable style={styles.menuBtn}>
+                <MoreHorizontal size={20} color="#FFF" />
             </Pressable>
         </View>
 
-        {/* --- Chat Area --- */}
+        {/* --- Chat Stream --- */}
         <KeyboardAvoidingView 
             behavior={Platform.OS === 'ios' ? 'padding' : undefined} 
-            keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
-            className="flex-1"
+            style={{ flex: 1 }}
         >
             <ScrollView 
-                ref={scrollViewRef}
-                className="flex-1 px-4 pt-4"
-                contentContainerStyle={{ paddingBottom: 20 }}
+                ref={scrollRef}
+                contentContainerStyle={styles.chatContent}
+                showsVerticalScrollIndicator={false}
             >
                 {/* Render History */}
                 {messages.map((msg) => (
-                    // Don't render the AI message if we are currently streaming it (to avoid duplicate)
-                    (msg.id === 2 && isTyping) ? null : (
-                        <ChatBubble 
-                            key={msg.id} 
-                            isAi={msg.isAi} 
-                            content={msg.text} 
-                            imageUri={msg.image} 
-                        />
-                    )
+                    <ChatBubble key={msg.id} message={msg} />
                 ))}
 
-                {/* Render Active Stream */}
+                {/* Render Active Stream (Ghost Bubble) */}
                 {isTyping && (
                     <ChatBubble 
-                        isAi={true} 
-                        content={streamedText + " ▍"} // Blinking cursor effect
-                        imageUri={undefined}
+                        message={{ isAi: true, text: streamedText }} 
+                        isLast={true}
                     />
                 )}
             </ScrollView>
 
-            {/* --- Input Area --- */}
-            <View className="px-4 pb-2 pt-2 bg-black/90 border-t border-white/5">
-                {/* Suggestions / Tools */}
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-3 flex-row space-x-2">
-                    {['Generate Report', 'Find Suppliers', 'Safety Standards'].map((chip, i) => (
-                        <Pressable key={i} className="bg-zinc-900 border border-zinc-800 px-3 py-1.5 rounded-full">
-                            <Text className="text-zinc-400 text-xs">{chip}</Text>
+            {/* --- Input Console --- */}
+            <View style={styles.inputArea}>
+                <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
+                
+                {/* Suggestions */}
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.suggestionScroll}>
+                    {['Generate Report', 'Fix Issues', 'Cost Estimate'].map((chip, i) => (
+                        <Pressable 
+                            key={i} 
+                            onPress={() => {
+                                setInputText(chip);
+                                Haptics.selectionAsync();
+                            }}
+                            style={styles.suggestionChip}
+                        >
+                            <Text style={styles.suggestionText}>{chip}</Text>
                         </Pressable>
                     ))}
                 </ScrollView>
 
-                {/* Text Field Bar */}
-                <View className="flex-row items-end space-x-2">
-                    <Pressable className="bg-zinc-900 p-3 rounded-full border border-zinc-800 mb-1">
+                {/* Input Field */}
+                <View style={styles.inputRow}>
+                    <Pressable style={styles.attachBtn}>
                         <Paperclip size={20} color="#a1a1aa" />
                     </Pressable>
                     
-                    <View className="flex-1 bg-zinc-900 border border-zinc-800 rounded-[24px] px-4 py-3 min-h-[50px] flex-row items-center">
+                    <View style={styles.textBox}>
                         <TextInput
                             value={inputText}
                             onChangeText={setInputText}
-                            placeholder="Ask follow-up questions..."
+                            placeholder="Enter command..."
                             placeholderTextColor="#52525b"
+                            style={styles.input}
                             multiline
-                            className="flex-1 text-white text-base max-h-24"
                         />
                     </View>
 
                     <Pressable 
                         onPress={handleSend}
-                        className={`p-3 rounded-full mb-1 ${inputText.length > 0 ? 'bg-yellow-500' : 'bg-zinc-800'}`}
+                        style={[styles.sendBtn, inputText.length > 0 && styles.sendActive]}
                     >
-                        <Send size={20} color={inputText.length > 0 ? 'black' : '#52525b'} />
+                        <Send size={18} color={inputText.length > 0 ? '#000' : '#52525b'} />
                     </Pressable>
                 </View>
-                <Text className="text-zinc-700 text-[10px] text-center mt-2 pb-2">
-                    AI can make mistakes. Verify engineering data.
-                </Text>
+                
+                <Text style={styles.disclaimer}>AI Output v2.4 // Verify before implementation.</Text>
             </View>
         </KeyboardAvoidingView>
+
       </SafeAreaView>
     </View>
   );
 }
+
+// --- STYLES ---
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#000" },
+  
+  // Header
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)', backgroundColor: 'rgba(0,0,0,0.8)' },
+  backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.05)' },
+  menuBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  
+  headerCenter: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  coreContainer: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', position: 'relative' },
+  coreGlow: { position: 'absolute', width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(234, 179, 8, 0.2)' },
+  headerTitle: { color: '#FFF', fontSize: 16, fontWeight: '700' },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  statusDot: { width: 6, height: 6, borderRadius: 3 },
+  statusText: { color: '#71717a', fontSize: 10, fontWeight: '700', letterSpacing: 1 },
+
+  // Chat
+  chatContent: { padding: 20, paddingBottom: 40 },
+  bubbleWrapper: { marginBottom: 20, flexDirection: 'row', width: '100%' },
+  bubbleLeft: { justifyContent: 'flex-start' },
+  bubbleRight: { justifyContent: 'flex-end' },
+  
+  avatarAi: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#eab308', alignItems: 'center', justifyContent: 'center', marginRight: 10, marginTop: 4, shadowColor: '#eab308', shadowOpacity: 0.3, shadowRadius: 8 },
+  
+  bubbleContainer: { maxWidth: '85%', padding: 16, borderRadius: 20 },
+  containerAi: { backgroundColor: '#18181b', borderWidth: 1, borderColor: '#27272a', borderTopLeftRadius: 4 },
+  containerUser: { backgroundColor: '#eab308', borderBottomRightRadius: 4 },
+  
+  imageWrapper: { marginBottom: 12, borderRadius: 12, overflow: 'hidden', position: 'relative' },
+  msgImage: { width: '100%', height: 180, resizeMode: 'cover' },
+  imageOverlay: { position: 'absolute', bottom: 8, left: 8, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
+  imageLabel: { color: '#FFF', fontSize: 10, fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace' },
+
+  msgText: { fontSize: 15, lineHeight: 24 },
+  textAi: { color: '#d4d4d8' },
+  textUser: { color: '#000', fontWeight: '500' },
+  boldText: { fontWeight: '800', color: '#FFF' },
+  cursor: { color: '#eab308', fontWeight: '900' },
+
+  aiFooter: { flexDirection: 'row', gap: 16, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.05)' },
+  actionIcon: { padding: 4 },
+
+  // Input Area
+  inputArea: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)' },
+  suggestionScroll: { flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 12 },
+  suggestionChip: { backgroundColor: 'rgba(255,255,255,0.05)', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, marginRight: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
+  suggestionText: { color: '#a1a1aa', fontSize: 12, fontWeight: '600' },
+
+  inputRow: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 16, paddingBottom: 12, gap: 10 },
+  attachBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#18181b', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#27272a' },
+  textBox: { flex: 1, minHeight: 44, backgroundColor: '#18181b', borderRadius: 22, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 10, borderWidth: 1, borderColor: '#27272a' },
+  input: { color: '#FFF', fontSize: 15, maxHeight: 100 },
+  sendBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#27272a', alignItems: 'center', justifyContent: 'center' },
+  sendActive: { backgroundColor: '#eab308' },
+  
+  disclaimer: { textAlign: 'center', color: '#52525b', fontSize: 10, marginBottom: 8 },
+});
