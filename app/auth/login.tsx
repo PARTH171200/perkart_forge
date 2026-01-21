@@ -36,11 +36,10 @@ import Svg, { Defs, Path, Pattern, Rect } from "react-native-svg";
 
 const { width, height } = Dimensions.get("window");
 
+import * as api from "../services/api";
 // --- 0. CONFIGURATION ---
 // Android Emulator uses 10.0.2.2. Physical Device uses your LAN IP.
-const API_URL = Platform.OS === 'android' 
-  ? 'http://10.0.2.2:8000/auth/login' 
-  : 'http://YOUR_LOCAL_IP_HERE:8000/auth/login'; 
+
 
 // --- 1. VISUAL ASSETS ---
 
@@ -125,16 +124,16 @@ const CyberInput = ({ icon: Icon, label, placeholder, value, onChangeText, secur
   );
 };
 
-// --- 3. MAIN SCREEN ---
+  // --- 3. MAIN SCREEN ---
 
-export default function Login() {
-  const router = useRouter();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [isLoading, setIsLoading] = useState(false); // Loading State
-  
-  const handleLogin = async () => {
-    // 1. Validation
+  export default function Login() {
+    const router = useRouter();
+    const [email, setEmail] = useState("");
+    const [password, setPassword] = useState("");
+    const [isLoading, setIsLoading] = useState(false); // Loading State
+    
+    const handleLogin = async () => {
+      console.log("logining ")
     if (!email || !password) {
       Alert.alert("Missing Input", "Please enter your email and password.");
       return;
@@ -144,34 +143,19 @@ export default function Login() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
     try {
-      // 2. Fetch Request
-      const response = await fetch(API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: email,
-          password: password
-        })
-      });
+      await api.login(email, password);
 
-      const data = await response.json();
+      Haptics.notificationAsync(
+        Haptics.NotificationFeedbackType.Success
+      );
 
-      if (response.ok) {
-        // 3. Success
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        console.log("Login Token:", data.token);
-        // Note: In a real app, save 'data.token' to SecureStore here
-        router.replace("/home");
-      } else {
-        // 4. Auth Failure
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        Alert.alert("Login Failed", data.detail || "Invalid credentials");
-      }
-    } catch (error) {
-      // 5. Network Error
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert("Connection Error", "Is the backend server running?");
-      console.error(error);
+      router.replace("/home");
+
+    } catch (error: any) {
+      Haptics.notificationAsync(
+        Haptics.NotificationFeedbackType.Error
+      );
+      Alert.alert("Login Failed", error.message);
     } finally {
       setIsLoading(false);
     }

@@ -1,56 +1,57 @@
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from "expo-router";
 import {
-    ArrowRight,
-    CheckCircle2,
-    Cpu,
-    Database,
-    FileText,
-    Sparkles,
-    Terminal,
-    Wifi,
-    Zap
+  ArrowRight,
+  CheckCircle2,
+  Cpu,
+  Database,
+  FileText,
+  Sparkles,
+  Terminal,
+  Wifi,
+  Zap
 } from "lucide-react-native";
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Dimensions,
-    Image,
-    KeyboardAvoidingView,
-    Platform,
-    Pressable,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TextInput,
-    View
-} from 'react-native';
+  ActivityIndicator,
+  Dimensions,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  View
+} from "react-native";
 import Animated, {
-    Easing,
-    FadeInDown,
-    FadeInUp,
-    ZoomIn,
-    useAnimatedStyle,
-    useSharedValue,
-    withRepeat,
-    withTiming
+  Easing,
+  FadeInDown,
+  FadeInUp,
+  ZoomIn,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, Path, Pattern, Rect } from "react-native-svg";
 
-const { width } = Dimensions.get('window');
+const BACKEND_URL = "http://10.125.46.234:8000";
+const { width } = Dimensions.get("window");
 
-// --- 1. VISUAL ASSETS ---
+/* ---------------- BACKGROUND ---------------- */
 
 const GridBackground = () => (
   <View style={StyleSheet.absoluteFill}>
-    <LinearGradient colors={['#000000', '#0a0a0a', '#101015']} style={StyleSheet.absoluteFill} />
+    <LinearGradient colors={["#000", "#0a0a0a", "#101015"]} style={StyleSheet.absoluteFill} />
     <Svg height="100%" width="100%" style={{ opacity: 0.1 }}>
       <Defs>
         <Pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
-          <Path d="M 20 0 L 0 0 0 20" fill="none" stroke="#eab308" strokeWidth="0.5" />
+          <Path d="M 20 0 L 0 0 0 20" stroke="#eab308" strokeWidth="0.5" />
         </Pattern>
       </Defs>
       <Rect width="100%" height="100%" fill="url(#grid)" />
@@ -58,63 +59,62 @@ const GridBackground = () => (
   </View>
 );
 
-// Rotating Reactor Rings
-const ReactorRing = ({ size, duration, reverse, color }: any) => {
-    const rotation = useSharedValue(0);
-    
-    useEffect(() => {
-        rotation.value = withRepeat(
-            withTiming(reverse ? -360 : 360, { duration: duration, easing: Easing.linear }),
-            -1,
-            false
-        );
-    }, []);
-
-    const style = useAnimatedStyle(() => ({
-        transform: [{ rotate: `${rotation.value}deg` }]
-    }));
-
-    return (
-        <Animated.View style={[styles.ring, { width: size, height: size, borderColor: color }, style]} />
-    );
-};
-
-// Log Item Component
-const SystemLog = ({ text, delay }: { text: string, delay: number }) => (
-    <Animated.View entering={FadeInDown.delay(delay).springify()} style={styles.logRow}>
-        <Terminal size={12} color="#52525b" />
-        <Text style={styles.logText}>{text}</Text>
-    </Animated.View>
-);
-
-// --- 2. MAIN SCREEN ---
+/* ---------------- MAIN ---------------- */
 
 export default function EngineScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [prompt, setPrompt] = useState('');
-  const [uploadComplete, setUploadComplete] = useState(false);
-  
-  // Progress Logic
+
+  const { imageUrl, context } = useLocalSearchParams<{
+    imageUrl: string;
+    context?: string;
+  }>();
+
+  const [prompt, setPrompt] = useState(context || "");
+  const [uploadComplete, setUploadComplete] = useState(true);
+  const [loading, setLoading] = useState(false);
+
   const progress = useSharedValue(0);
 
   useEffect(() => {
-    // Simulate Data Upload
-    progress.value = withTiming(100, { duration: 3000, easing: Easing.out(Easing.exp) });
-    
-    setTimeout(() => {
-        setUploadComplete(true);
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    }, 3100);
+    progress.value = withTiming(100, { duration: 1500, easing: Easing.out(Easing.exp) });
   }, []);
 
   const progressStyle = useAnimatedStyle(() => ({
     width: `${progress.value}%`
   }));
 
-  const handleAnalyze = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-    router.push('/chatanalysis');
+  /* ---------------- API CALL ---------------- */
+
+  const handleAnalyze = async () => {
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+      setLoading(true);
+
+      const formData = new FormData();
+      formData.append("image_url", imageUrl as string);
+      formData.append("context", prompt);
+
+      const res = await fetch(`${BACKEND_URL}/ai/image-analysis`, {
+        method: "POST",
+        body: formData
+      });
+
+      const data = await res.json();
+
+      router.push({
+        pathname: "/chatanalysis",
+        params: {
+          result: JSON.stringify(data),
+          imageUrl
+        }
+      });
+    } catch (err) {
+      console.error("AI ANALYSIS ERROR:", err);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -122,122 +122,106 @@ export default function EngineScreen() {
       <StatusBar barStyle="light-content" />
       <GridBackground />
 
-      <KeyboardAvoidingView 
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={{ flex: 1 }}
       >
         <View style={[styles.content, { paddingTop: insets.top + 20 }]}>
-            
-            {/* Header */}
-            <View style={styles.header}>
-                <View style={styles.headerLeft}>
-                    <Cpu size={16} color="#eab308" />
-                    <Text style={styles.headerTitle}>NEURAL ENGINE v2.4</Text>
-                </View>
-                <View style={[styles.statusBadge, { borderColor: uploadComplete ? '#22c55e' : '#eab308' }]}>
-                    <Wifi size={12} color={uploadComplete ? "#22c55e" : "#eab308"} />
-                    <Text style={[styles.statusText, { color: uploadComplete ? "#22c55e" : "#eab308" }]}>
-                        {uploadComplete ? "CONNECTED" : "UPLOINKING"}
-                    </Text>
-                </View>
+          
+          {/* HEADER */}
+          <View style={styles.header}>
+            <View style={styles.headerLeft}>
+              <Cpu size={16} color="#eab308" />
+              <Text style={styles.headerTitle}>NEURAL ENGINE v2.4</Text>
             </View>
 
-            {/* Central Reactor */}
-            <View style={styles.reactorContainer}>
-                {/* Rings */}
-                <ReactorRing size={280} duration={10000} color="rgba(255,255,255,0.05)" />
-                <ReactorRing size={220} duration={8000} reverse color="rgba(255,255,255,0.1)" />
-                <ReactorRing size={180} duration={5000} color="rgba(234, 179, 8, 0.2)" />
+            <View style={[styles.statusBadge, { borderColor: "#22c55e" }]}>
+              <Wifi size={12} color="#22c55e" />
+              <Text style={[styles.statusText, { color: "#22c55e" }]}>READY</Text>
+            </View>
+          </View>
 
-                {/* Core Image */}
-                <Animated.View entering={ZoomIn.springify()} style={styles.coreWrapper}>
-                    <Image 
-                        source={{ uri: 'https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?q=80&w=400' }} 
-                        style={styles.coreImage}
-                    />
-                    <LinearGradient colors={['transparent', 'rgba(0,0,0,0.5)']} style={StyleSheet.absoluteFill} />
-                    
-                    {!uploadComplete && (
-                        <View style={styles.loadingOverlay}>
-                            <ActivityIndicator size="large" color="#eab308" />
-                        </View>
-                    )}
-                    {uploadComplete && (
-                        <Animated.View entering={ZoomIn} style={styles.checkBadge}>
-                            <CheckCircle2 size={16} color="#000" />
-                        </Animated.View>
-                    )}
+          {/* REACTOR */}
+          <View style={styles.reactorContainer}>
+            <Animated.View entering={ZoomIn.springify()} style={styles.coreWrapper}>
+              <Image source={{ uri: imageUrl }} style={styles.coreImage} />
+
+              {loading && (
+                <View style={styles.loadingOverlay}>
+                  <ActivityIndicator size="large" color="#eab308" />
+                </View>
+              )}
+
+              {!loading && (
+                <Animated.View entering={ZoomIn} style={styles.checkBadge}>
+                  <CheckCircle2 size={16} color="#000" />
                 </Animated.View>
-            </View>
-
-            {/* Terminal Logs */}
-            <View style={styles.logContainer}>
-                <SystemLog text="Initializing secure handshake..." delay={200} />
-                <SystemLog text="Compressing visual data packets..." delay={800} />
-                <SystemLog text="Establishing link with AI Core..." delay={1500} />
-                {uploadComplete && <SystemLog text="Ready for analysis query." delay={0} />}
-            </View>
-
-            {/* Progress Bar */}
-            <View style={styles.progressContainer}>
-                <View style={styles.progressLabelRow}>
-                    <Text style={styles.progressLabel}>DATA TRANSFER</Text>
-                    <Text style={styles.progressValue}>{uploadComplete ? '100%' : 'UPLOADING...'}</Text>
-                </View>
-                <View style={styles.track}>
-                    <Animated.View style={[styles.fill, progressStyle]} />
-                </View>
-            </View>
-
-            {/* Context Input */}
-            <Animated.View entering={FadeInUp.delay(500).springify()} style={styles.inputWrapper}>
-                <BlurView intensity={20} tint="dark" style={styles.blurInput}>
-                    <View style={styles.inputHeader}>
-                        <Sparkles size={14} color="#eab308" />
-                        <Text style={styles.inputLabel}>ADD CONTEXT</Text>
-                    </View>
-                    <TextInput
-                        value={prompt}
-                        onChangeText={setPrompt}
-                        placeholder="e.g. 'Is this wiring safe for heavy rain?'"
-                        placeholderTextColor="#52525b"
-                        multiline
-                        style={styles.textInput}
-                    />
-                    <View style={styles.inputFooter}>
-                        <View style={styles.footerIcons}>
-                            <FileText size={16} color="#71717a" />
-                            <Database size={16} color="#71717a" />
-                        </View>
-                        <Text style={styles.modelText}>MODEL: ENG-V4</Text>
-                    </View>
-                </BlurView>
+              )}
             </Animated.View>
+          </View>
 
-            {/* Action Button */}
-            <Animated.View entering={FadeInUp.delay(700).springify()}>
-                <Pressable 
-                    onPress={handleAnalyze}
-                    disabled={!uploadComplete}
-                    style={({pressed}) => [
-                        styles.actionBtn,
-                        !uploadComplete && styles.btnDisabled,
-                        pressed && styles.btnPressed
-                    ]}
-                >
-                    <Zap size={20} color={uploadComplete ? "#000" : "#52525b"} fill={uploadComplete ? "#000" : "transparent"} />
-                    <Text style={[styles.btnText, !uploadComplete && {color: '#52525b'}]}>
-                        {uploadComplete ? "INITIALIZE ANALYSIS" : "PROCESSING..."}
-                    </Text>
-                    {uploadComplete && <ArrowRight size={20} color="#000" />}
-                </Pressable>
+          {/* LOGS */}
+          <View style={styles.logContainer}>
+            <Animated.View entering={FadeInDown.springify()}>
+            <View style={styles.logRow}>
+                <Terminal size={12} color="#52525b" />
+                <Text style={styles.logText}>Image ready for inference</Text>
+            </View>
             </Animated.View>
+          </View>
+
+          {/* PROGRESS */}
+          <View style={styles.progressContainer}>
+            <View style={styles.track}>
+              <Animated.View style={[styles.fill, progressStyle]} />
+            </View>
+          </View>
+
+          {/* CONTEXT */}
+          <Animated.View entering={FadeInUp.delay(300)} style={styles.inputWrapper}>
+            <BlurView intensity={20} tint="dark" style={styles.blurInput}>
+              <View style={styles.inputHeader}>
+                <Sparkles size={14} color="#eab308" />
+                <Text style={styles.inputLabel}>ADD CONTEXT</Text>
+              </View>
+
+              <TextInput
+                value={prompt}
+                onChangeText={setPrompt}
+                placeholder="Optional context for analysis"
+                placeholderTextColor="#52525b"
+                multiline
+                style={styles.textInput}
+              />
+            </BlurView>
+          </Animated.View>
+
+          {/* ACTION */}
+          <Animated.View entering={FadeInUp.delay(600)}>
+            <Pressable
+              onPress={handleAnalyze}
+              disabled={loading}
+              style={[
+                styles.actionBtn,
+                loading && styles.btnDisabled
+              ]}
+            >
+              <Zap size={20} color={loading ? "#52525b" : "#000"} />
+              <Text style={[styles.btnText, loading && { color: "#52525b" }]}>
+                {loading ? "ANALYZING..." : "INITIALIZE ANALYSIS"}
+              </Text>
+              {!loading && <ArrowRight size={20} color="#000" />}
+            </Pressable>
+          </Animated.View>
 
         </View>
       </KeyboardAvoidingView>
     </View>
   );
 }
+
+/* ---------------- STYLES (UNCHANGED) ---------------- */
+
 
 // --- STYLES ---
 

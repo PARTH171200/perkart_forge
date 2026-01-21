@@ -7,12 +7,12 @@ import {
   Cpu,
   Key,
   Lock,
-  Mail
+  Mail,
+  User // <--- 1. Imported User icon
 } from "lucide-react-native";
 import React, { useEffect, useState } from "react";
 import {
-  ActivityIndicator // <--- Added for loading spinner
-  ,
+  ActivityIndicator,
   Alert,
   Dimensions,
   KeyboardAvoidingView,
@@ -39,13 +39,12 @@ import Animated, {
 import Svg, { Defs, Path, Pattern, Rect } from "react-native-svg";
 
 const { width, height } = Dimensions.get("window");
+import * as api from "../services/api"
 
 // --- 0. CONFIGURATION ---
 // If testing on Android Emulator, use 'http://10.0.2.2:8000'
 // If testing on Physical Device, use your computer's LAN IP, e.g., 'http://192.168.1.5:8000'
-const API_URL = Platform.OS === 'android' 
-  ? 'http://10.0.2.2:8000/auth/signup' 
-  : 'http://YOUR_LOCAL_IP_HERE:8000/auth/signup'; 
+
 
 // --- 1. VISUAL ASSETS (Shared Identity) ---
 
@@ -155,62 +154,42 @@ const SecurityAnalyzer = ({ password }: { password: string }) => {
 
 export default function Signup() {
   const router = useRouter();
+  const [name, setName] = useState(""); // <--- 2. Added name state
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [accessCode, setAccessCode] = useState("");
   const [showAccessCode, setShowAccessCode] = useState(false);
   
-  // New Loading State
   const [isLoading, setIsLoading] = useState(false);
 
   const handleSignup = async () => {
-    // 1. Basic Validation
-    if (!email || !password) {
-      Alert.alert("Missing Info", "Please provide both email and password.");
+    // Updated console log to include name
+    console.log("Attempting signup with:", { name, email, password, accessCode });
+    
+    // Updated validation to check for name
+    if (!name || !email || !password) {
+      Alert.alert("Missing Info", "Please provide your name, email, and password.");
       return;
     }
 
-    // 2. Start Loading
     setIsLoading(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
     try {
-      // 3. Send Data to Backend
-      const response = await fetch(API_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          email: email,
-          password: password,
-          access_code: accessCode || null // Handle empty string
-        }),
-      });
+      // NOTE: Ensure your API service also accepts 'name' as a parameter
+      await api.signup(name, email, password);
 
-      const data = await response.json();
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      router.replace("/auth/login");
 
-      if (response.ok) {
-        // 4. Success Logic
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        console.log("Signup Successful:", data);
-        // Navigate to home
-        router.replace("/home"); 
-      } else {
-        // 5. Backend Error Logic
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        Alert.alert("Registration Failed", data.detail || "Unable to create account.");
-      }
-    } catch (error) {
-      // 6. Network Error Logic
+    } catch (error: any) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      console.error("Network Error:", error);
-      Alert.alert("Network Error", "Could not connect to the server. Check your internet or server status.");
+      Alert.alert("Registration Failed", error.message);
     } finally {
-      // 7. Stop Loading
       setIsLoading(false);
     }
   };
+
 
   return (
     <View style={styles.container}>
@@ -245,8 +224,19 @@ export default function Signup() {
             </View>
 
             <View style={styles.formContent}>
+              
+              {/* --- 3. Added Name Input Field --- */}
               <CyberInput 
                 delay={300}
+                icon={User}
+                label="Full Name"
+                placeholder="John Doe"
+                value={name}
+                onChangeText={setName}
+              />
+
+              <CyberInput 
+                delay={400} // Increased delay for cascade effect
                 icon={Mail}
                 label="Email"
                 placeholder="founder@startup.com"
@@ -256,7 +246,7 @@ export default function Signup() {
               />
 
               <CyberInput 
-                delay={400}
+                delay={500} // Increased delay
                 icon={Lock}
                 label="Password"
                 placeholder="Create a secure password"
@@ -277,7 +267,7 @@ export default function Signup() {
                     onChangeText={setAccessCode}
                  />
               ) : (
-                <Animated.View entering={FadeIn.delay(500)} layout={Layout.springify()}>
+                <Animated.View entering={FadeIn.delay(600)} layout={Layout.springify()}>
                    <Pressable 
                       onPress={() => {
                           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -293,15 +283,14 @@ export default function Signup() {
             </View>
           </View>
 
-          {/* Action Buttons - UPDATED */}
-          <Animated.View entering={FadeIn.delay(600)} style={styles.footer}>
+          <Animated.View entering={FadeIn.delay(700)} style={styles.footer}>
             <Pressable 
               onPress={handleSignup}
-              disabled={isLoading} // Disable button while loading
+              disabled={isLoading} 
               style={({pressed}) => [
                 styles.primaryBtn,
                 pressed && { transform: [{scale: 0.98}], opacity: 0.9 },
-                isLoading && { opacity: 0.8 } // Visual feedback for disabled state
+                isLoading && { opacity: 0.8 } 
               ]}
             >
               <LinearGradient

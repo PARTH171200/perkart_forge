@@ -39,8 +39,10 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, Path, Pattern, Rect } from "react-native-svg";
+import { getUserDetails } from "../services/api";
 
 const { width } = Dimensions.get('window');
+// const [userName, setUserName] = React.useState<string>("Loading...");
 
 // --- 1. VISUAL ASSETS ---
 
@@ -148,6 +150,19 @@ export default function Home() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const TAB_BAR_HEIGHT = 85; 
+  const [userName, setUserName] = React.useState<string>("Loading...");
+  useEffect(() => {
+    const loadUser = async () => {
+      try {
+        const user = await getUserDetails();
+        setUserName(user.name); // must match backend field
+      } catch (err) {
+        console.log("User fetch failed:", err);
+      }
+    };
+
+    loadUser();
+  }, []);
 
   // Pulse animation for the FAB
   const pulseScale = useSharedValue(1);
@@ -195,7 +210,11 @@ export default function Home() {
             </View>
             <View>
               <Text className="text-zinc-500 text-[10px] uppercase font-bold tracking-widest">Operator</Text>
-              <Text className="text-white text-lg font-bold">Webora Admin</Text>
+              {/* <Text className="text-white text-lg font-bold">Webora Admin</Text>
+               */}
+               <Text className="text-white text-lg font-bold">
+                {userName}
+              </Text>
             </View>
           </View>
           
