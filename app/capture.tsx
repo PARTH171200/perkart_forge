@@ -105,14 +105,13 @@ export default function CaptureScreen() {
       );
 
       // 3️⃣ Upload to Cloudinary
-      const cloudinaryRes = await uploadToCloudinary(compressed.uri);
+      // const cloudinaryRes = await uploadToCloudinary(compressed.uri);
 
-      console.log("✅ Uploaded Image URL:", cloudinaryRes.secure_url);
+      // console.log("✅ Uploaded Image URL:", cloudinaryRes.secure_url);
 
       // 4️⃣ Navigate / store URL (NO AI CALL HERE)
       router.push({
         pathname: "/engine",
-        params: { imageUrl: cloudinaryRes.secure_url },
       });
 
     } catch (err) {

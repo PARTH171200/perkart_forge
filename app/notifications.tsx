@@ -1,8 +1,9 @@
+import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from 'expo-router';
 import {
     AlertTriangle,
-    ArrowLeft, // <--- FIXED IMPORT
+    ArrowLeft,
     Bell,
     CheckCheck,
     CheckCircle2,
@@ -10,24 +11,25 @@ import {
     MessageSquare,
     Zap
 } from "lucide-react-native";
-import { useState } from 'react';
+import React, { useState } from 'react';
 import {
     Dimensions,
     Pressable,
     SectionList,
+    StyleSheet,
     Text,
-    View
+    View,
+    StatusBar
 } from 'react-native';
 import Animated, {
     FadeInDown,
     FadeInRight,
     Layout
 } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 const { width } = Dimensions.get('window');
 
-// --- Mock Data ---
 const DATA = [
     {
         title: "New Arrivals",
@@ -40,7 +42,7 @@ const DATA = [
                 time: '2m ago',
                 read: false,
                 icon: AlertTriangle,
-                color: '#ef4444' // Red
+                color: '#EF4444'
             },
             {
                 id: '2',
@@ -50,7 +52,7 @@ const DATA = [
                 time: '15m ago',
                 read: false,
                 icon: Zap,
-                color: '#eab308' // Yellow
+                color: '#EAB308'
             }
         ]
     },
@@ -65,7 +67,7 @@ const DATA = [
                 time: '2h ago',
                 read: true,
                 icon: CheckCircle2,
-                color: '#22c55e' // Green
+                color: '#22C55E'
             },
             {
                 id: '4',
@@ -75,138 +77,134 @@ const DATA = [
                 time: '1d ago',
                 read: true,
                 icon: FileText,
-                color: '#3b82f6' // Blue
-            },
-            {
-                id: '5',
-                type: 'message',
-                title: 'Support Ticket',
-                message: 'Re: Inquiry about API access keys.',
-                time: '2d ago',
-                read: true,
-                icon: MessageSquare,
-                color: '#a1a1aa' // Zinc
+                color: '#3B82F6'
             }
         ]
     }
 ];
 
 export default function NotificationsScreen() {
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const [notifications, setNotifications] = useState(DATA);
+    const router = useRouter();
+    const insets = useSafeAreaInsets();
+    const [notifications, setNotifications] = useState(DATA);
 
-  const markAllRead = () => {
-    // Logic to update state would go here
-    console.log("Marking all as read");
-  };
-
-  const renderItem = ({ item, index }: any) => (
-    <Animated.View 
-        entering={FadeInDown.delay(index * 100).springify()}
-        layout={Layout.springify()}
-        className="mb-3 px-6"
-    >
-        <Pressable 
-            className={`p-4 rounded-[24px] border flex-row items-start space-x-4 ${
-                item.read 
-                ? 'bg-zinc-900/40 border-zinc-800/50' 
-                : 'bg-zinc-900 border-white/10 shadow-lg shadow-black/40'
-            }`}
+    const renderItem = ({ item, index }: any) => (
+        <Animated.View 
+            entering={FadeInDown.delay(index * 100)}
+            layout={Layout.springify()}
+            style={styles.itemWrapper}
         >
-            {/* Icon Container */}
-            <View className={`w-10 h-10 rounded-full items-center justify-center border ${
-                item.read ? 'bg-zinc-800 border-zinc-700' : `bg-[${item.color}]/10 border-[${item.color}]/20`
-            }`} style={{ backgroundColor: item.read ? '#27272a' : `${item.color}15`, borderColor: item.read ? '#3f3f46' : `${item.color}30` }}>
-                <item.icon size={18} color={item.read ? "#71717a" : item.color} />
-            </View>
+            <Pressable style={[styles.notificationCard, item.read && styles.readCard]}>
+                {/* Icon Circle */}
+                <View style={[styles.iconBox, { backgroundColor: item.read ? '#111' : `${item.color}15` }]}>
+                    <item.icon size={18} color={item.read ? "#444" : item.color} />
+                </View>
 
-            <View className="flex-1">
-                <View className="flex-row justify-between items-start mb-1">
-                    <Text className={`text-sm font-bold ${item.read ? 'text-zinc-400' : 'text-white'}`}>
-                        {item.title}
-                    </Text>
-                    {/* Time Stamp */}
-                    <View className="flex-row items-center space-x-1">
-                        {!item.read && <View className="w-1.5 h-1.5 rounded-full bg-yellow-500 animate-pulse mr-1" />}
-                        <Text className="text-[10px] text-zinc-500 font-medium">{item.time}</Text>
+                {/* Text Content */}
+                <View style={styles.content}>
+                    <View style={styles.cardHeader}>
+                        <Text style={[styles.cardTitle, item.read && styles.readText]}>{item.title}</Text>
+                        <View style={styles.timeRow}>
+                             {!item.read && <View style={[styles.pulseDot, { backgroundColor: item.color }]} />}
+                             <Text style={styles.timeText}>{item.time}</Text>
+                        </View>
                     </View>
+                    <Text style={styles.messageText} numberOfLines={2}>{item.message}</Text>
                 </View>
-                
-                <Text className="text-zinc-500 text-xs leading-5" numberOfLines={2}>
-                    {item.message}
-                </Text>
-            </View>
-        </Pressable>
-    </Animated.View>
-  );
-
-  return (
-    <View className="flex-1 bg-black">
-      {/* Background Ambience */}
-      <View className="absolute inset-0 z-0">
-        <LinearGradient
-          colors={['#000000', '#18181b', '#000000']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          className="flex-1"
-        />
-        <View className="absolute top-0 right-0 w-[400] h-[400] bg-blue-900/5 rounded-full blur-[100px]" />
-      </View>
-
-      {/* --- Header --- */}
-      <View style={{ paddingTop: insets.top + 10 }} className="px-6 pb-6">
-        <View className="flex-row justify-between items-center mb-6">
-            <Pressable 
-                onPress={() => router.back()} 
-                className="w-10 h-10 rounded-full bg-zinc-900 border border-zinc-800 items-center justify-center"
-            >
-                <ArrowLeft size={20} color="white" />
             </Pressable>
-            
-            <Pressable 
-                onPress={markAllRead}
-                className="flex-row items-center space-x-2 bg-zinc-900 px-3 py-2 rounded-full border border-zinc-800"
-            >
-                {/* FIXED ICON USAGE */}
-                <CheckCheck size={14} color="#71717a" />
-                <Text className="text-zinc-400 text-xs font-bold">Mark Read</Text>
-            </Pressable>
-        </View>
-
-        <Animated.View entering={FadeInDown.duration(600)}>
-            <View className="flex-row items-center space-x-2 mb-2">
-                <Bell size={16} color="#eab308" />
-                <Text className="text-yellow-500 text-xs font-bold uppercase tracking-[3px]">System Logs</Text>
-            </View>
-            <Text className="text-white text-3xl font-bold">Notifications</Text>
         </Animated.View>
-      </View>
+    );
 
-      {/* --- Notification Feed --- */}
-      <SectionList
-        sections={notifications}
-        keyExtractor={(item) => item.id}
-        renderItem={renderItem}
-        renderSectionHeader={({ section: { title } }) => (
-            <Animated.View entering={FadeInRight.delay(200)} className="px-6 py-4 bg-black/50 backdrop-blur-sm">
-                <Text className="text-zinc-500 text-xs font-bold uppercase tracking-widest">
-                    {title}
-                </Text>
-            </Animated.View>
-        )}
-        contentContainerStyle={{ paddingBottom: 100 }}
-        showsVerticalScrollIndicator={false}
-        stickySectionHeadersEnabled={false} 
-        ListEmptyComponent={
-            <View className="items-center justify-center pt-20 opacity-50">
-                <View className="bg-zinc-900 p-6 rounded-3xl mb-4 border border-zinc-800 border-dashed">
-                    <Bell size={40} color="#3f3f46" />
-                </View>
-                <Text className="text-zinc-500 text-sm font-medium">No new alerts</Text>
+    return (
+        <View style={styles.container}>
+            <StatusBar barStyle="light-content" />
+            
+            {/* Background Ambience */}
+            <View style={StyleSheet.absoluteFill}>
+                <LinearGradient colors={['#0A0A0A', '#000']} style={StyleSheet.absoluteFill} />
+                <View style={styles.ambientLight} />
             </View>
-        }
-      />
-    </View>
-  );
+
+            <SafeAreaView style={{ flex: 1 }} edges={['top']}>
+                {/* Minimal Header */}
+                <View style={styles.headerNav}>
+                    <Pressable onPress={() => router.back()} style={styles.backBtn}>
+                        <ArrowLeft size={22} color="#FFF" />
+                    </Pressable>
+                    <Pressable style={styles.markReadBtn}>
+                        <CheckCheck size={14} color="#555" />
+                        <Text style={styles.markReadText}>Mark All Read</Text>
+                    </Pressable>
+                </View>
+
+                {/* Hero Title Section */}
+                <View style={styles.heroSection}>
+                    <View style={styles.labelRow}>
+                        <Bell size={12} color="#EAB308" />
+                        <Text style={styles.heroLabel}>SYSTEM LOGS</Text>
+                    </View>
+                    <Text style={styles.heroTitle}>Activity</Text>
+                </View>
+
+                {/* Notification Feed */}
+                <SectionList
+                    sections={notifications}
+                    keyExtractor={(item) => item.id}
+                    renderItem={renderItem}
+                    renderSectionHeader={({ section: { title } }) => (
+                        <View style={styles.sectionHeader}>
+                            <Text style={styles.sectionHeaderText}>{title}</Text>
+                        </View>
+                    )}
+                    contentContainerStyle={{ paddingBottom: 100 }}
+                    stickySectionHeadersEnabled={false}
+                    showsVerticalScrollIndicator={false}
+                />
+            </SafeAreaView>
+        </View>
+    );
 }
+
+const styles = StyleSheet.create({
+    container: { flex: 1, backgroundColor: '#000' },
+    ambientLight: { position: 'absolute', top: -100, alignSelf: 'center', width: width, height: 300, backgroundColor: 'rgba(255,255,255,0.02)', borderRadius: 150 },
+
+    headerNav: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, height: 60 },
+    backBtn: { width: 44, height: 44, justifyContent: 'center' },
+    markReadBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#0F0F0F', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 14, borderWidth: 1, borderColor: '#1A1A1A' },
+    markReadText: { color: '#666', fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },
+
+    heroSection: { paddingHorizontal: 30, marginTop: 20, marginBottom: 20 },
+    labelRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+    heroLabel: { color: '#EAB308', fontSize: 10, fontWeight: '900', letterSpacing: 3 },
+    heroTitle: { color: '#FFF', fontSize: 48, fontWeight: '800', letterSpacing: -2 },
+
+    sectionHeader: { paddingHorizontal: 30, paddingTop: 30, paddingBottom: 15 },
+    sectionHeaderText: { color: '#333', fontSize: 11, fontWeight: '800', letterSpacing: 1.5, textTransform: 'uppercase' },
+
+    itemWrapper: { paddingHorizontal: 20, marginBottom: 12 },
+    notificationCard: { 
+        flexDirection: 'row', 
+        padding: 18, 
+        borderRadius: 28, 
+        backgroundColor: '#0A0A0A', 
+        borderWidth: 1, 
+        borderColor: '#151515',
+        alignItems: 'center',
+        gap: 16
+    },
+    readCard: { opacity: 0.5, backgroundColor: 'transparent' },
+    
+    iconBox: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+    
+    content: { flex: 1 },
+    cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+    cardTitle: { color: '#FFF', fontSize: 15, fontWeight: '700' },
+    readText: { color: '#888' },
+    
+    timeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    pulseDot: { width: 6, height: 6, borderRadius: 3 },
+    timeText: { color: '#444', fontSize: 11, fontWeight: '700' },
+    
+    messageText: { color: '#666', fontSize: 13, lineHeight: 18, fontWeight: '500' },
+});

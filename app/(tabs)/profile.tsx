@@ -1,19 +1,16 @@
+import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
-import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import {
-  BadgeCheck,
   Bell,
   ChevronRight,
   CreditCard,
-  Crown,
-  FileText,
-  HelpCircle,
   LogOut,
   Settings,
   ShieldCheck,
   User,
-  Zap
+  Info,
+  Activity
 } from "lucide-react-native";
 import React, { useEffect, useState } from "react";
 import {
@@ -23,247 +20,224 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  View
+  View,
+  Modal,
+  Dimensions
 } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Defs, Path, Pattern, Rect } from "react-native-svg";
+import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-const BASE_URL = "http://10.125.46.234:8000"; // backend
+import { getUserProfile, logout } from "../services/api";
+import BurgerNav from "../../components/bottomnav";
 
-// --- BACKGROUND ---
+const { width } = Dimensions.get("window");
 
-const GridBackground = () => (
-  <View style={StyleSheet.absoluteFill}>
-    <LinearGradient colors={['#000000', '#0a0a0a', '#101015']} style={StyleSheet.absoluteFill} />
-    <Svg height="100%" width="100%" style={{ opacity: 0.1 }}>
-      <Defs>
-        <Pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
-          <Path d="M 20 0 L 0 0 0 20" fill="none" stroke="#333" strokeWidth="0.5" />
-        </Pattern>
-      </Defs>
-      <Rect width="100%" height="100%" fill="url(#grid)" />
-    </Svg>
-    <LinearGradient colors={['#000', 'transparent', '#000']} style={StyleSheet.absoluteFill} />
-  </View>
-);
-
-// --- MENU DATA ---
-
-const STATS = [
-  { label: "Scans", value: "—", icon: Zap, color: "#eab308" },
-  { label: "Reports", value: "—", icon: FileText, color: "#3b82f6" },
-  { label: "Rating", value: "—", icon: ShieldCheck, color: "#22c55e" },
-];
-
-const MENU_GROUPS = [
-  {
-    title: "Account",
-    items: [
-      { icon: User, label: "Personal Info", path: "/personal" },
-      { icon: CreditCard, label: "Subscription", path: "/plans", badge: "PRO" },
-    ]
-  },
-  {
-    title: "Settings",
-    items: [
-      { icon: Bell, label: "Notifications", path: "/notifications" },
-      { icon: Settings, label: "App Settings", path: "/settings" },
-    ]
-  },
-  {
-    title: "Support",
-    items: [
-      { icon: HelpCircle, label: "Help Center", path: "/help" },
-    ]
-  }
-];
-
-// --- MENU ITEM ---
-
-const MenuItem = ({ item, isLast, onPress }: any) => (
-  <View>
-    <Pressable
-      onPress={() => {
-        Haptics.selectionAsync();
-        onPress();
-      }}
-      style={({ pressed }) => [
-        styles.menuItem,
-        pressed && { backgroundColor: 'rgba(255,255,255,0.05)' }
-      ]}
-    >
-      <View style={styles.menuLeft}>
-        <View style={styles.menuIconBox}>
-          <item.icon size={16} color="#d4d4d8" />
-        </View>
-        <Text style={styles.menuLabel}>{item.label}</Text>
-      </View>
-
-      <View style={styles.menuRight}>
-        {item.badge && (
-          <View style={styles.badgeBox}>
-            <Text style={styles.badgeText}>{item.badge}</Text>
-          </View>
-        )}
-        <ChevronRight size={14} color="#52525b" />
-      </View>
-    </Pressable>
-    {!isLast && <View style={styles.divider} />}
-  </View>
-);
-
-// --- MAIN SCREEN ---
+// Define a Type for the Profile to fix "never" errors
+interface UserProfile {
+  company?: string;
+  designation?: string;
+  profile_image?: string;
+}
 
 export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-
-  const [user, setUser] = useState<{
-    name: string;
-    email: string;
-    role: string;
-    id: string;
-    avatar: string;
-  } | null>(null);
+  
+  // FIXED: Added <UserProfile | null> type
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [showTutorial, setShowTutorial] = useState(false);
+  const [step, setStep] = useState(0);
 
   useEffect(() => {
-    const loadUser = async () => {
-      const token = await AsyncStorage.getItem("token");
-      if (!token) {
-        router.replace("/auth/login");
-        return;
-      }
+    const load = async () => {
+      const data = await getUserProfile();
+      setProfile(data);
 
-      const res = await fetch(`${BASE_URL}/me/details`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      const data = await res.json();
-
-      setUser({
-        name: data.name,
-        email: data.email,
-        role: "Active Member",
-        id: String(data.id),
-        avatar: "https://github.com/shadcn.png",
-      });
+      const visited = await AsyncStorage.getItem("profile_first");
+      if (!visited) setShowTutorial(true);
     };
-
-    loadUser();
+    load();
   }, []);
+
+  const tutorial = [
+    {
+      title: "Your Identity Hub",
+      text: "Manage your profile, organization, and innovation activity.",
+    },
+    {
+      title: "Track Your Impact",
+      text: "See trust score, records, and safety intelligence history.",
+    },
+    {
+      title: "Control Your Account",
+      text: "Manage plans, notifications, and security settings.",
+    },
+  ];
+
+  const nextStep = async () => {
+    Haptics.selectionAsync();
+    if (step < tutorial.length - 1) setStep(step + 1);
+    else {
+      setShowTutorial(false);
+      await AsyncStorage.setItem("profile_first", "true");
+    }
+  };
 
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" />
-      <GridBackground />
+      <View style={styles.ambientGlow} />
 
-      <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
-        <Animated.View entering={FadeInDown.duration(600)} style={[styles.header, { paddingTop: insets.top + 20 }]}>
-          <View style={styles.titleRow}>
-            <Text style={styles.screenTitle}>My Profile</Text>
-            <Pressable onPress={() => router.push("/settings")} style={styles.settingsBtn}>
-              <Settings size={20} color="#a1a1aa" />
-            </Pressable>
-          </View>
+      <View style={[styles.headerRow, { paddingTop: insets.top + 10 }]}>
+        <BurgerNav active="profile" />
+        <Pressable 
+          onPress={() => { setStep(0); setShowTutorial(true); }}
+          style={styles.infoCircle}
+        >
+          <Info size={18} color="#555" />
+        </Pressable>
+      </View>
 
-          <View style={styles.idCard}>
-            <View style={styles.idContent}>
-              <Image source={{ uri: user?.avatar }} style={styles.avatar} />
-              <View style={styles.infoContainer}>
-                <Text style={styles.name}>{user?.name ?? "Loading..."}</Text>
-                <Text style={styles.role}>{user?.role}</Text>
-                <Text style={styles.idText}>ID: {user?.id}</Text>
-              </View>
+      <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
+
+        <Animated.View entering={FadeInDown.duration(800)} style={styles.heroSection}>
+          <View style={styles.avatarWrapper}>
+            <Image
+              source={{ uri: profile?.profile_image || "https://github.com/shadcn.png" }}
+              style={styles.avatar}
+            />
+            <View style={styles.verifiedBadge}>
+                <ShieldCheck size={12} color="#FFF" />
             </View>
           </View>
+          <Text style={styles.nameText}>{profile?.company || "Your Company"}</Text>
+          <Text style={styles.roleText}>{profile?.designation || "Member"}</Text>
         </Animated.View>
 
-        <View style={styles.statsContainer}>
-          <Text style={styles.sectionTitle}>YOUR STATS</Text>
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>YOUR IMPACT</Text>
           <View style={styles.statsRow}>
-            {STATS.map((s, i) => (
+            {[
+              { label: "Trust", val: "99%" },
+              { label: "Records", val: "142" },
+              { label: "Activity", val: "8.2k" }
+            ].map((item, i) => (
               <View key={i} style={styles.statCard}>
-                <s.icon size={16} color={s.color} />
-                <Text style={styles.statValue}>{s.value}</Text>
-                <Text style={styles.statLabel}>{s.label}</Text>
+                <Text style={styles.statValue}>{item.val}</Text>
+                <Text style={styles.statLabel}>{item.label}</Text>
               </View>
             ))}
           </View>
         </View>
 
         <View style={styles.menuContainer}>
-          {MENU_GROUPS.map((group, gi) => (
-            <View key={gi} style={styles.menuGroup}>
-              <Text style={styles.sectionTitle}>{group.title}</Text>
-              <View style={styles.menuList}>
-                {group.items.map((item, ii) => (
-                  <MenuItem
-                    key={ii}
-                    item={item}
-                    isLast={ii === group.items.length - 1}
-                    onPress={() => router.push(item.path as any)}
-                  />
-                ))}
-              </View>
-            </View>
-          ))}
+          <MenuItem icon={User} label="Personal Details" path="/personal" />
+          <MenuItem icon={CreditCard} label="Subscription Plans" path="/plans" />
+          <MenuItem icon={Bell} label="Notifications" path="/notifications" />
+          {/* Added isLast here to match the type requirement */}
+          <MenuItem icon={Settings} label="Settings" path="/settings" isLast />
         </View>
 
-        <View style={styles.footer}>
-          <Pressable
-            onPress={async () => {
-              await AsyncStorage.removeItem("token");
-              router.replace("/auth/login");
-            }}
-            style={styles.logoutBtn}
-          >
-            <LogOut size={16} color="#ef4444" />
-            <Text style={styles.logoutText}>Log Out</Text>
-          </Pressable>
-        </View>
+        <Pressable
+          style={styles.logoutBtn}
+          onPress={async () => {
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+            await logout();
+            router.replace("/auth/login");
+          }}
+        >
+          <LogOut size={18} color="#EF4444" />
+          <Text style={styles.logoutText}>Log Out</Text>
+        </Pressable>
+
       </ScrollView>
+
+      <Modal visible={showTutorial} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <BlurView intensity={90} tint="dark" style={StyleSheet.absoluteFill} />
+          <Animated.View entering={FadeInUp} style={styles.tutorialCard}>
+            <Text style={styles.tutorialTitle}>{tutorial[step].title}</Text>
+            <Text style={styles.tutorialText}>{tutorial[step].text}</Text>
+            
+            <View style={styles.tutorialFooter}>
+                <View style={styles.dotContainer}>
+                    {tutorial.map((_, i) => (
+                        <View key={i} style={[styles.dot, step === i && styles.activeDot]} />
+                    ))}
+                </View>
+                <Pressable style={styles.nextBtn} onPress={nextStep}>
+                    <Text style={styles.nextBtnText}>{step === 2 ? "Start" : "Next"}</Text>
+                </Pressable>
+            </View>
+          </Animated.View>
+        </View>
+      </Modal>
+
     </View>
   );
 }
 
-// --- STYLES ---
+// FIXED: Made isLast optional (?) and typed props correctly
+function MenuItem({ icon: Icon, label, path, isLast }: { icon: any, label: string, path: any, isLast?: boolean }) {
+  const router = useRouter();
+  return (
+    <Pressable 
+        onPress={() => {
+            Haptics.selectionAsync();
+            router.push(path);
+        }} 
+        style={[styles.menuItem, isLast && { borderBottomWidth: 0 }]}
+    >
+      <View style={styles.menuLeft}>
+        <View style={styles.menuIconBox}>
+            <Icon size={18} color="#FFF" />
+        </View>
+        <Text style={styles.menuText}>{label}</Text>
+      </View>
+      <ChevronRight size={16} color="#333" />
+    </Pressable>
+  );
+}
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000" },
-  header: { paddingHorizontal: 24 },
-  titleRow: { flexDirection: "row", justifyContent: "space-between" },
-  screenTitle: { color: "#fff", fontSize: 32, fontWeight: "800" },
-  settingsBtn: { padding: 8 },
-  idCard: { backgroundColor: "#09090b", borderRadius: 20, padding: 20 },
-  idContent: { flexDirection: "row", alignItems: "center" },
-  avatar: { width: 72, height: 72, borderRadius: 16 },
-  infoContainer: { marginLeft: 16 },
-  name: { color: "#fff", fontSize: 20, fontWeight: "800" },
-  role: { color: "#a1a1aa" },
-  idText: { color: "#71717a" },
+  ambientGlow: { position: 'absolute', top: -150, alignSelf: 'center', width: width, height: 400, backgroundColor: 'rgba(255,255,255,0.02)', borderRadius: 200 },
 
-  statsContainer: { padding: 24 },
-  sectionTitle: { color: "#71717a", fontSize: 11, fontWeight: "700", marginBottom: 16 },
+  headerRow: { paddingHorizontal: 24, flexDirection: "row", justifyContent: "space-between", alignItems: 'center', height: 60 },
+  infoCircle: { width: 40, height: 40, borderRadius: 20, alignItems: 'flex-end', justifyContent: 'center' },
+
+  heroSection: { marginTop: 40, alignItems: "center" },
+  avatarWrapper: { position: 'relative', marginBottom: 20 },
+  avatar: { width: 100, height: 100, borderRadius: 32, backgroundColor: '#111' },
+  verifiedBadge: { position: 'absolute', bottom: -4, right: -4, backgroundColor: '#7000FF', padding: 6, borderRadius: 12, borderWidth: 3, borderColor: '#000' },
+  nameText: { fontSize: 24, color: "#FFF", fontWeight: "800", letterSpacing: -0.5 },
+  roleText: { color: "#555", fontSize: 14, fontWeight: "600", marginTop: 4 },
+
+  section: { paddingHorizontal: 24, marginTop: 40 },
+  sectionLabel: { color: "#333", fontSize: 10, fontWeight: "900", letterSpacing: 2, marginBottom: 16 },
   statsRow: { flexDirection: "row", gap: 12 },
-  statCard: { flex: 1, alignItems: "center" },
-  statValue: { color: "#fff", fontSize: 18, fontWeight: "800" },
-  statLabel: { color: "#71717a", fontSize: 10 },
+  statCard: { flex: 1, padding: 20, borderRadius: 24, backgroundColor: "#0A0A0A", borderWidth: 1, borderColor: "#151515" },
+  statValue: { color: "#FFF", fontSize: 18, fontWeight: "800", textAlign: "center" },
+  statLabel: { color: "#444", fontSize: 10, fontWeight: "700", textAlign: "center", marginTop: 4, textTransform: 'uppercase' },
 
-  menuContainer: { paddingHorizontal: 24 },
-  menuGroup: { marginBottom: 32 },
-  menuList: { backgroundColor: "#111", borderRadius: 16 },
-  menuItem: { flexDirection: "row", justifyContent: "space-between", padding: 16 },
-  menuLeft: { flexDirection: "row", gap: 12 },
-  menuIconBox: { padding: 8, borderRadius: 12, backgroundColor: "#222" },
-  menuLabel: { color: "#fff" },
-  menuRight: { flexDirection: "row", gap: 8 },
-  badgeBox: { paddingHorizontal: 6 },
-  badgeText: { color: "#eab308" },
-  divider: { height: 1, backgroundColor: "#222", marginLeft: 56 },
+  menuContainer: { marginHorizontal: 24, marginTop: 30, backgroundColor: '#0A0A0A', borderRadius: 28, borderWidth: 1, borderColor: '#151515', overflow: 'hidden' },
+  menuItem: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 18, borderBottomWidth: 1, borderBottomColor: "#151515" },
+  menuLeft: { flexDirection: "row", alignItems: "center", gap: 14 },
+  menuIconBox: { width: 36, height: 36, borderRadius: 10, backgroundColor: '#151515', alignItems: 'center', justifyContent: 'center' },
+  menuText: { color: "#CCC", fontSize: 15, fontWeight: '600' },
 
-  footer: { padding: 24 },
-  logoutBtn: { flexDirection: "row", justifyContent: "center", gap: 8 },
-  logoutText: { color: "#ef4444", fontWeight: "700" },
+  logoutBtn: { marginTop: 40, flexDirection: "row", gap: 10, justifyContent: "center", alignItems: "center" },
+  logoutText: { color: "#EF4444", fontWeight: "700", fontSize: 14 },
+
+  modalOverlay: { flex: 1, justifyContent: "center", alignItems: "center" },
+  tutorialCard: { width: "85%", backgroundColor: "#0F0F0F", padding: 32, borderRadius: 32, borderWidth: 1, borderColor: '#222' },
+  tutorialTitle: { fontSize: 26, color: "#FFF", fontWeight: "800", letterSpacing: -1 },
+  tutorialText: { color: "#888", fontSize: 16, lineHeight: 24, marginVertical: 20, fontWeight: '500' },
+  tutorialFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 },
+  dotContainer: { flexDirection: 'row', gap: 6 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#333' },
+  activeDot: { width: 18, backgroundColor: '#FFF' },
+  nextBtn: { backgroundColor: "#FFF", paddingHorizontal: 24, paddingVertical: 12, borderRadius: 14 },
+  nextBtnText: { color: "#000", fontWeight: "800", fontSize: 14 },
 });

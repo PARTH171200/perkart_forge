@@ -4,20 +4,12 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import {
   ArrowLeft,
-  Briefcase,
-  Building,
   Camera,
   Fingerprint,
-  Mail,
-  MapPin,
-  Phone,
   Save,
-  ScanLine,
-  User,
 } from "lucide-react-native";
 import React, { useEffect, useState } from "react";
 import {
-  Dimensions,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -28,106 +20,61 @@ import {
   Text,
   TextInput,
   View,
+  Modal,
+  Dimensions,
 } from "react-native";
-import Animated, {
-  Easing,
-  FadeInDown,
-  FadeInUp,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withSpring,
-  withTiming,
-} from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Defs, Path, Pattern, Rect } from "react-native-svg";
+import Animated, { FadeInDown } from "react-native-reanimated";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
-import * as api from "../app/services/api";
+import * as api from "./services/api";
 
 const { width } = Dimensions.get("window");
 
-/* ------------------ Background ------------------ */
+/* ================= TYPES ================= */
 
-const GridBackground = () => (
-  <View style={StyleSheet.absoluteFill}>
-    <LinearGradient colors={["#000", "#0a0a0a", "#101015"]} style={StyleSheet.absoluteFill} />
-    <Svg height="100%" width="100%" style={{ opacity: 0.1 }}>
-      <Defs>
-        <Pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
-          <Path d="M 20 0 L 0 0 0 20" fill="none" stroke="#eab308" strokeWidth="0.5" />
-        </Pattern>
-      </Defs>
-      <Rect width="100%" height="100%" fill="url(#grid)" />
-    </Svg>
-  </View>
-);
+interface DataInputProps {
+  label: string;
+  value: string;
+  onChangeText?: (text: string) => void;
+  editable?: boolean;
+}
 
-/* ------------------ Avatar Scanner ------------------ */
+/* ================= INPUT COMPONENT ================= */
 
-const AvatarScanner = () => {
-  const rotation = useSharedValue(0);
-
-  useEffect(() => {
-    rotation.value = withRepeat(
-      withTiming(360, { duration: 8000, easing: Easing.linear }),
-      -1,
-      false
-    );
-  }, []);
-
-  const style = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${rotation.value}deg` }],
-  }));
-
-  return <Animated.View style={[styles.scannerRing, style]} />;
-};
-
-/* ------------------ Input ------------------ */
-
-const DataInput = ({
-  label,
-  value,
-  onChangeText,
-  icon: Icon,
-  placeholder,
-  editable = true,
-  delay = 0,
-}: any) => {
-  const [isFocused, setIsFocused] = useState(false);
+const DataInput = ({ label, value, onChangeText, editable = true }: DataInputProps) => {
+  const [focus, setFocus] = useState(false);
 
   return (
-    <Animated.View entering={FadeInUp.delay(delay).springify()} style={styles.inputWrapper}>
-      <Text style={[styles.label, isFocused && { color: "#eab308" }]}>{label}</Text>
+    <View style={styles.inputWrapper}>
+      <Text style={styles.inputLabel}>{label}</Text>
+
       <View
         style={[
           styles.inputContainer,
-          isFocused && styles.inputFocused,
-          !editable && styles.inputDisabled,
+          focus && styles.inputFocused,
+          !editable && styles.readOnly,
         ]}
       >
-        <View style={styles.iconBox}>
-          <Icon size={16} color={isFocused ? "#eab308" : "#71717a"} />
-        </View>
         <TextInput
           value={value}
           onChangeText={onChangeText}
-          placeholder={placeholder}
-          placeholderTextColor="#52525b"
           editable={editable}
+          placeholder="Enter"
+          placeholderTextColor="#333"
+          style={styles.textInput}
           onFocus={() => {
-            setIsFocused(true);
+            setFocus(true);
             Haptics.selectionAsync();
           }}
-          onBlur={() => setIsFocused(false)}
-          style={[styles.textInput, !editable && { color: "#52525b" }]}
+          onBlur={() => setFocus(false)}
         />
-        {!editable && <ScanLine size={14} color="#3f3f46" />}
       </View>
-    </Animated.View>
+    </View>
   );
 };
 
-/* ------------------ Screen ------------------ */
+/* ================= MAIN SCREEN ================= */
 
 export default function AccountScreen() {
   const router = useRouter();
@@ -135,147 +82,174 @@ export default function AccountScreen() {
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [role, setRole] = useState("");
   const [company, setCompany] = useState("");
   const [location, setLocation] = useState("");
-  const [phone, setPhone] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [profileImage, setProfileImage] = useState<string | undefined>();
+  const [showTutorial, setShowTutorial] = useState(false);
 
-  const buttonScale = useSharedValue(1);
-
-  /* ---------- Load profile ---------- */
   useEffect(() => {
     (async () => {
-      try {
-        const profile = await api.getProfile();
-        setName(profile.name);
-        setEmail(profile.email);
-      } catch (e) {
-        console.log("Failed to load profile");
+      const profile = await api.getUserProfile();
+      if (profile) {
+        setName(profile.name ?? "");
+        setEmail(profile.email ?? "");
+        setPhone(profile.phone ?? "");
+        setRole(profile.designation ?? "");
+        setCompany(profile.company ?? "");
+        setLocation(profile.location ?? "");
+        setProfileImage(profile.profile_image ?? undefined);
       }
+
+      const visited = await AsyncStorage.getItem("personal_seen");
+      if (!visited) setShowTutorial(true);
     })();
   }, []);
 
-  /* ---------- Save profile ---------- */
-  const handleSave = async () => {
-    if (!name) return;
+  const save = async () => {
+    await api.upsertUserProfile({
+      user_name: name || undefined,
+      phone: phone || undefined,
+      designation: role || undefined,
+      company: company || undefined,
+      location: location || undefined,
+      profile_image: profileImage || undefined,
+    });
 
-    setLoading(true);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-
-    try {
-      await api.updateProfile(name, email);
-
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-
-      buttonScale.value = withSpring(0.95, {}, () => {
-        buttonScale.value = withSpring(1);
-      });
-
-      setTimeout(() => router.back(), 400);
-    } catch {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-    } finally {
-      setLoading(false);
-    }
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    router.back();
   };
-
-  const btnStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: buttonScale.value }],
-  }));
 
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" />
-      <GridBackground />
+      <View style={styles.ambientGlow} />
 
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
-          {/* Header */}
-          <Animated.View entering={FadeInDown.duration(600)} style={[styles.header, { paddingTop: insets.top + 10 }]}>
-            <View style={styles.navRow}>
-              <Pressable onPress={() => router.back()} style={styles.backBtn}>
-                <ArrowLeft size={20} color="#FFF" />
-              </Pressable>
-              <View style={styles.idBadge}>
-                <Fingerprint size={12} color="#eab308" />
-                <Text style={styles.idText}>SECURE ID</Text>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={{ flex: 1 }}
+      >
+        <SafeAreaView style={{ flex: 1 }} edges={['top']}>
+          {/* HEADER */}
+          <View style={styles.header}>
+            <Pressable onPress={() => router.back()} style={styles.backBtn}>
+              <ArrowLeft size={22} color="#FFF" />
+            </Pressable>
+
+            <View style={styles.headerBadge}>
+              <Fingerprint size={12} color="#555" />
+              <Text style={styles.headerBadgeText}>IDENTITY</Text>
+            </View>
+
+            <View style={{ width: 44 }} />
+          </View>
+
+          <ScrollView contentContainerStyle={{ paddingBottom: 140 }} showsVerticalScrollIndicator={false}>
+            
+            {/* HERO */}
+            <View style={styles.heroSection}>
+              <Text style={styles.heroTitle}>Account</Text>
+              <Text style={styles.heroSubtitle}>Manage your professional identity.</Text>
+            </View>
+
+            {/* AVATAR */}
+            <View style={styles.avatarSection}>
+              <View style={styles.avatarWrapper}>
+                <Image
+                  source={{ uri: profileImage || "https://github.com/shadcn.png" }}
+                  style={styles.avatar}
+                />
+                <Pressable style={styles.cameraCircle} onPress={() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)}>
+                  <Camera size={16} color="#000" />
+                </Pressable>
               </View>
             </View>
 
-            <Text style={styles.title}>Operator Manifest</Text>
-            <Text style={styles.subtitle}>Update your digital identity parameters.</Text>
-          </Animated.View>
-
-          {/* Avatar */}
-          <View style={styles.avatarSection}>
-            <View style={styles.avatarWrapper}>
-              <AvatarScanner />
-              <Image
-                source={{ uri: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d" }}
-                style={styles.avatar}
-              />
-              <Pressable style={styles.cameraBtn}>
-                <Camera size={14} color="#000" />
-              </Pressable>
+            {/* FORM */}
+            <View style={styles.formSection}>
+              <DataInput label="FULL NAME" value={name} onChangeText={setName} />
+              <DataInput label="EMAIL ADDRESS" value={email} editable={false} />
+              <DataInput label="PHONE NUMBER" value={phone} onChangeText={setPhone} />
+              <DataInput label="JOB TITLE" value={role} onChangeText={setRole} />
+              <DataInput label="COMPANY" value={company} onChangeText={setCompany} />
+              <DataInput label="LOCATION" value={location} onChangeText={setLocation} />
             </View>
-          </View>
+          </ScrollView>
+        </SafeAreaView>
 
-          {/* Inputs */}
-          <View style={styles.formContainer}>
-            <DataInput label="Full Name" value={name} onChangeText={setName} icon={User} placeholder="Your name" />
-            <DataInput label="Email" value={email} onChangeText={setEmail} icon={Mail} editable={false} />
-            <DataInput label="Phone" value={phone} onChangeText={setPhone} icon={Phone} />
-            <DataInput label="Designation" value={role} onChangeText={setRole} icon={Briefcase} />
-            <DataInput label="Company" value={company} onChangeText={setCompany} icon={Building} />
-            <DataInput label="Location" value={location} onChangeText={setLocation} icon={MapPin} />
-          </View>
-        </ScrollView>
-
-        {/* Save */}
-        <Animated.View style={[styles.footer, { paddingBottom: insets.bottom + 20 }]}>
-          <BlurView intensity={20} tint="dark" style={StyleSheet.absoluteFill} />
-          <Pressable onPress={handleSave} disabled={loading}>
-            <Animated.View style={[styles.saveBtn, btnStyle]}>
-              <Save size={18} color="#000" />
-              <Text style={styles.saveText}>COMMIT CHANGES</Text>
-            </Animated.View>
+        {/* FOOTER SAVE BUTTON */}
+        <BlurView intensity={20} tint="dark" style={[styles.footer, { paddingBottom: insets.bottom + 20 }]}>
+          <Pressable onPress={save} style={styles.saveBtn}>
+            <LinearGradient colors={["#FFF", "#CCC"]} style={styles.saveGradient}>
+              <Save size={18} color="#000" strokeWidth={2.5} />
+              <Text style={styles.saveBtnText}>Save Changes</Text>
+            </LinearGradient>
           </Pressable>
-        </Animated.View>
+        </BlurView>
       </KeyboardAvoidingView>
+
+      {/* TUTORIAL MODAL */}
+      <Modal visible={showTutorial} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <BlurView intensity={90} tint="dark" style={StyleSheet.absoluteFill} />
+          <View style={styles.tutorialCard}>
+            <Text style={styles.tutorialTitle}>Security First</Text>
+            <Text style={styles.tutorialDescription}>
+              Your identity is verified via encrypted logs. Keep your details accurate for system trust.
+            </Text>
+
+            <Pressable
+              style={styles.tutorialBtn}
+              onPress={async () => {
+                await AsyncStorage.setItem("personal_seen", "true");
+                setShowTutorial(false);
+              }}
+            >
+              <Text style={styles.tutorialBtnText}>Understand</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
 
-/* ------------------ Styles ------------------ */
-
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000" },
-  header: { paddingHorizontal: 24, marginBottom: 24 },
-  navRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 20 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.05)", alignItems: "center", justifyContent: "center" },
-  idBadge: { flexDirection: "row", gap: 6, backgroundColor: "rgba(234,179,8,0.1)", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12 },
-  idText: { color: "#eab308", fontSize: 10, fontWeight: "700" },
-  title: { color: "#FFF", fontSize: 32, fontWeight: "800" },
-  subtitle: { color: "#71717a", fontSize: 14 },
+  ambientGlow: { position: 'absolute', top: -150, alignSelf: 'center', width: width, height: 400, backgroundColor: 'rgba(255,255,255,0.02)', borderRadius: 200 },
 
-  avatarSection: { alignItems: "center", marginBottom: 32 },
-  avatarWrapper: { width: 120, height: 120, justifyContent: "center", alignItems: "center" },
-  avatar: { width: 100, height: 100, borderRadius: 50 },
-  scannerRing: { position: "absolute", width: 120, height: 120, borderRadius: 60, borderWidth: 1, borderColor: "rgba(234,179,8,0.5)", borderStyle: "dashed" },
-  cameraBtn: { position: "absolute", bottom: 10, right: 10, backgroundColor: "#eab308", borderRadius: 16, padding: 8 },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, height: 60 },
+  backBtn: { width: 44, height: 44, justifyContent: "center" },
+  headerBadge: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: '#0F0F0F', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12, borderWidth: 1, borderColor: '#1A1A1A' },
+  headerBadgeText: { color: "#555", fontSize: 10, fontWeight: "800", letterSpacing: 1.5 },
 
-  formContainer: { paddingHorizontal: 24 },
+  heroSection: { paddingHorizontal: 30, marginTop: 20, marginBottom: 10 },
+  heroTitle: { fontSize: 48, color: "#FFF", fontWeight: "800", letterSpacing: -2 },
+  heroSubtitle: { color: "#444", fontSize: 16, marginTop: 4, fontWeight: "500" },
 
-  inputWrapper: { marginBottom: 16 },
-  label: { color: "#71717a", fontSize: 10, fontWeight: "700", marginBottom: 6 },
-  inputContainer: { flexDirection: "row", alignItems: "center", backgroundColor: "rgba(255,255,255,0.03)", borderRadius: 12, paddingHorizontal: 12, height: 50 },
-  inputFocused: { borderColor: "#eab308" },
-  inputDisabled: { opacity: 0.6 },
-  iconBox: { marginRight: 10 },
-  textInput: { flex: 1, color: "#FFF" },
+  avatarSection: { alignItems: "center", marginVertical: 40 },
+  avatarWrapper: { position: 'relative' },
+  avatar: { width: 110, height: 110, borderRadius: 40, backgroundColor: '#111', borderWidth: 1, borderColor: '#222' },
+  cameraCircle: { position: "absolute", bottom: -5, right: -5, backgroundColor: "#FFF", width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8 },
 
-  footer: { position: "absolute", bottom: 0, width: "100%", paddingHorizontal: 24 },
-  saveBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#eab308", height: 56, borderRadius: 16 },
-  saveText: { color: "#000", fontWeight: "800" },
+  formSection: { paddingHorizontal: 25, gap: 20 },
+  inputWrapper: { marginBottom: 5 },
+  inputLabel: { color: "#333", fontSize: 10, fontWeight: "900", letterSpacing: 1.5, marginBottom: 10, textTransform: 'uppercase' },
+  inputContainer: { borderRadius: 20, padding: 16, backgroundColor: '#0A0A0A', borderWidth: 1, borderColor: '#151515' },
+  inputFocused: { borderColor: "#333" },
+  readOnly: { opacity: 0.4 },
+  textInput: { color: "#FFF", fontSize: 16, fontWeight: '500' },
+
+  footer: { position: "absolute", bottom: 0, width: "100%", paddingHorizontal: 25, paddingTop: 20 },
+  saveBtn: { borderRadius: 20, overflow: "hidden" },
+  saveGradient: { paddingVertical: 18, flexDirection: "row", justifyContent: "center", alignItems: 'center', gap: 12 },
+  saveBtnText: { color: "#000", fontSize: 15, fontWeight: "800" },
+
+  modalOverlay: { flex: 1, justifyContent: "center", alignItems: "center" },
+  tutorialCard: { width: "85%", backgroundColor: "#0F0F0F", padding: 32, borderRadius: 32, borderWidth: 1, borderColor: '#222' },
+  tutorialTitle: { fontSize: 28, color: "#FFF", fontWeight: "800", letterSpacing: -1 },
+  tutorialDescription: { color: "#888", fontSize: 16, lineHeight: 24, marginVertical: 20, fontWeight: '500' },
+  tutorialBtn: { backgroundColor: "#FFF", padding: 16, borderRadius: 16, alignItems: "center" },
+  tutorialBtnText: { color: "#000", fontWeight: "800", fontSize: 15 },
 });

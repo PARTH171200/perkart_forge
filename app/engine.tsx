@@ -95,19 +95,15 @@ export default function EngineScreen() {
       formData.append("image_url", imageUrl as string);
       formData.append("context", prompt);
 
-      const res = await fetch(`${BACKEND_URL}/ai/image-analysis`, {
-        method: "POST",
-        body: formData
-      });
+      // const res = await fetch(`${BACKEND_URL}/ai/image-analysis`, {
+      //   method: "POST",
+      //   body: formData
+      // });
 
-      const data = await res.json();
+      // const data = await res.json();
 
       router.push({
         pathname: "/chatanalysis",
-        params: {
-          result: JSON.stringify(data),
-          imageUrl
-        }
       });
     } catch (err) {
       console.error("AI ANALYSIS ERROR:", err);

@@ -1,65 +1,70 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-const BASE_URL = "http://10.125.46.234:8000"; // ✅ YOUR WIFI IP (wlp3s0)
+const BASE_URL = "http://35.154.231.42:8000/api";
 
-// ----------------------
-// INTERNAL AUTH FETCH
-// ----------------------
+/* ======================================================
+   INTERNAL AUTH FETCH (Reusable)
+====================================================== */
 
-async function authFetch(
-  endpoint: string,
-  options: RequestInit = {}
-) {
+async function authFetch(endpoint: string, options: RequestInit = {}) {
   const token = await AsyncStorage.getItem("token");
 
   if (!token) {
-    throw new Error("Please login to continue.");
+    throw new Error("Authentication required");
   }
 
   const res = await fetch(`${BASE_URL}${endpoint}`, {
     ...options,
     headers: {
-      "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
       ...(options.headers || {}),
     },
   });
 
-  const data = await res.json();
+  const text = await res.text();
+
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error("Invalid server response");
+  }
 
   if (!res.ok) {
-    throw new Error(data.detail || "Request failed");
+    throw new Error(data?.error || data?.message || "Request failed");
   }
 
   return data;
 }
 
-// ----------------------
-// AUTH APIS
-// ----------------------
+/* ======================================================
+   AUTH
+====================================================== */
 
 export async function signup(
   name: string,
   email: string,
   password: string
 ) {
-  console.log("Signup called with backend:", { name, email });
-
-  const res = await fetch(`${BASE_URL}/auth/register`, {
+  const res = await fetch(`${BASE_URL}/auth/signup`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      name,
-      email,
-      password,
-    }),
+    body: JSON.stringify({ name, email, password }),
   });
 
   const data = await res.json();
-  console.log("Signup response:", data);
 
   if (!res.ok) {
-    throw new Error(data.detail || "Signup failed");
+    throw new Error(data?.message || "Signup failed");
+  }
+
+  if (data?.token) {
+    await AsyncStorage.setItem("token", data.token);
+  }
+
+  if (data?.user_id) {
+    await AsyncStorage.setItem("user_id", data.user_id.toString());
   }
 
   return data;
@@ -75,83 +80,175 @@ export async function login(email: string, password: string) {
   const data = await res.json();
 
   if (!res.ok) {
-    throw new Error(data.detail || "Login failed");
+    throw new Error(data?.message || "Login failed");
   }
 
-  // 🔐 Store JWT
-  await AsyncStorage.setItem("token", data.access_token);
+  if (!data?.token) {
+    throw new Error("Server did not return authentication token");
+  }
+
+  await AsyncStorage.setItem("token", data.token);
+
+  if (data?.user?.id) {
+    await AsyncStorage.setItem("user_id", data.user.id.toString());
+  }
 
   return data;
 }
 
 export async function logout() {
-  await AsyncStorage.removeItem("token");
+  await AsyncStorage.multiRemove(["token", "user_id"]);
 }
 
 export async function getToken() {
   return AsyncStorage.getItem("token");
 }
 
-// ----------------------
-// USER APIs (NEW)
-// ----------------------
-
-/**
- * Minimal auth check
- * GET /me
- */
-export async function getMe() {
-  return authFetch("/me");
+export async function getUserId() {
+  return AsyncStorage.getItem("user_id");
 }
 
-/**
- * Full user profile
- * GET /me/details
- */
-export async function getUserDetails() {
-  return authFetch("/me/details");
-}
+/* ======================================================
+   USER PROFILE
+====================================================== */
 
-export async function getProfile() {
+export async function getUserProfile() {
   const token = await AsyncStorage.getItem("token");
 
-  const res = await fetch(`${BASE_URL}/me/details`, {
+  if (!token) {
+    throw new Error("Authentication required");
+  }
+
+  // Get basic user
+  const userRes = await fetch(`${BASE_URL}/me`, {
+    method: "GET",
     headers: {
       Authorization: `Bearer ${token}`,
     },
   });
 
-  const data = await res.json();
+  const userData = await userRes.json();
 
-  if (!res.ok) {
-    throw new Error(data.detail || "Failed to fetch profile");
+  if (!userRes.ok) {
+    throw new Error(userData?.message || "Failed to fetch user");
   }
 
-  return data;
+  // Get profile
+  const profileRes = await fetch(`${BASE_URL}/me/profile`, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  const profileData = await profileRes.json();
+
+  if (!profileRes.ok) {
+    throw new Error(profileData?.message || "Failed to fetch profile");
+  }
+
+  return {
+    ...userData,
+    ...(profileData || {}),
+  };
 }
 
-export async function updateProfile(name: string, email: string) {
-  const token = await AsyncStorage.getItem("token");
-
-  const res = await fetch(`${BASE_URL}/me/details`, {
+export async function upsertUserProfile(profile: any) {
+  return authFetch("/me/profile", {
     method: "PUT",
+    body: JSON.stringify(profile),
+  });
+}
+
+/* ======================================================
+   AI - INITIAL GENERATE
+   POST /api/ai/generate
+====================================================== */
+
+export async function generateAnalyze({
+  prompt,
+  image_url,
+}: {
+  prompt?: string;
+  image_url?: string;
+}) {
+  const token = await AsyncStorage.getItem("token");
+  const user_id = await AsyncStorage.getItem("user_id");
+
+  if (!token) {
+    throw new Error("Authentication required");
+  }
+
+  if (!user_id) {
+    throw new Error("User ID missing from storage");
+  }
+
+  const res = await fetch(`${BASE_URL}/ai/generate`, {
+    method: "POST",
     headers: {
-      "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
     },
-    body: JSON.stringify({ name, email }),
+    body: JSON.stringify({
+      prompt,
+      image_url,
+      user_id, // ✅ SEND USER ID
+    }),
   });
 
   const data = await res.json();
 
   if (!res.ok) {
-    throw new Error(data.detail || "Profile update failed");
+    throw new Error(data?.error || "Analyze failed");
   }
 
   return data;
 }
-export const CLOUDINARY_CLOUD_NAME = "djhxoeytk"; // ❗ NOT preset
-export const CLOUDINARY_UPLOAD_PRESET = "perkart_froge";
 
-export const CLOUDINARY_URL =
-  `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`;
+/* ======================================================
+   AI - CHAT CONTINUATION
+   POST /api/ai/chat
+====================================================== */
+
+export async function chatContinuation(
+  conversation_id: number,
+  message: string
+) {
+  return authFetch("/ai/chat", {
+    method: "POST",
+    body: JSON.stringify({
+      conversation_id,
+      message,
+    }),
+  });
+}
+
+/* ======================================================
+   AI - GET USER CONVERSATIONS
+   GET /api/ai/conversations/:user_id
+====================================================== */
+
+export async function getUserConversations() {
+  const user_id = await AsyncStorage.getItem("user_id");
+
+  if (!user_id) {
+    throw new Error("User ID not found");
+  }
+
+  return authFetch(`/ai/conversations/${user_id}`, {
+    method: "GET",
+  });
+}
+
+/* ======================================================
+   AI - GET CONVERSATION MESSAGES
+   GET /api/ai/messages/:conversation_id
+====================================================== */
+
+export async function getConversationMessages(
+  conversation_id: number
+) {
+  return authFetch(`/ai/messages/${conversation_id}`, {
+    method: "GET",
+  });
+}

@@ -2,19 +2,13 @@ import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import {
-  ArrowRight,
-  Cpu,
-  Key,
-  Lock,
-  Mail,
-  User // <--- 1. Imported User icon
-} from "lucide-react-native";
-import React, { useEffect, useState } from "react";
+import { ArrowRight, Eye, EyeOff, Lock, Mail, User } from "lucide-react-native";
+import React, { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   Dimensions,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -23,152 +17,32 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  View
+  View,
 } from "react-native";
-import Animated, {
-  Easing,
-  FadeIn,
-  interpolate,
-  Layout,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withSpring,
-  withTiming,
-} from "react-native-reanimated";
-import Svg, { Defs, Path, Pattern, Rect } from "react-native-svg";
+import Animated, { FadeInDown } from "react-native-reanimated";
+
+import * as api from "../services/api";
 
 const { width, height } = Dimensions.get("window");
-import * as api from "../services/api"
-
-// --- 0. CONFIGURATION ---
-// If testing on Android Emulator, use 'http://10.0.2.2:8000'
-// If testing on Physical Device, use your computer's LAN IP, e.g., 'http://192.168.1.5:8000'
-
-
-// --- 1. VISUAL ASSETS (Shared Identity) ---
-
-const GridBackground = () => {
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      <LinearGradient colors={["#000000", "#0a0a0a", "#050510"]} style={StyleSheet.absoluteFill} />
-      <Svg height="100%" width="100%" style={{ opacity: 0.15 }}>
-        <Defs>
-          <Pattern id="smallGrid" width="20" height="20" patternUnits="userSpaceOnUse">
-            <Path d="M 20 0 L 0 0 0 20" fill="none" stroke="#00F0FF" strokeWidth="0.5" />
-          </Pattern>
-        </Defs>
-        <Rect width="100%" height="100%" fill="url(#smallGrid)" />
-      </Svg>
-      <LinearGradient colors={["#000", "transparent", "#000"]} style={StyleSheet.absoluteFill} />
-    </View>
-  );
-};
-
-const CoreReactor = () => {
-  const rotation = useSharedValue(0);
-  useEffect(() => {
-    rotation.value = withRepeat(withTiming(360, { duration: 12000, easing: Easing.linear }), -1, false);
-  }, []);
-  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${rotation.value}deg` }] }));
-
-  return (
-    <View style={styles.coreContainer}>
-      <Animated.View style={[styles.coreRing, style]}>
-        <LinearGradient
-          colors={["#00F0FF", "transparent", "#7000FF"]}
-          style={{ flex: 1, borderRadius: 150 }}
-          start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-        />
-      </Animated.View>
-      <BlurView intensity={40} style={StyleSheet.absoluteFill} tint="dark" />
-    </View>
-  );
-};
-
-// --- 2. COMPONENTS ---
-
-const CyberInput = ({ icon: Icon, label, placeholder, value, onChangeText, secureTextEntry, delay = 0, keyboardType = 'default' }: any) => {
-  const [isFocused, setIsFocused] = useState(false);
-  const focusAnim = useSharedValue(0);
-
-  useEffect(() => {
-    focusAnim.value = withTiming(isFocused ? 1 : 0, { duration: 300 });
-  }, [isFocused]);
-
-  const bracketStyle = (direction: 'left' | 'right') => useAnimatedStyle(() => ({
-    opacity: focusAnim.value,
-    transform: [{ translateX: interpolate(focusAnim.value, [0, 1], [direction === 'left' ? -10 : 10, 0]) }],
-  }));
-
-  return (
-    <Animated.View entering={FadeIn.delay(delay).springify()} style={styles.inputWrapper}>
-      <Text style={styles.inputLabel}>{label}</Text>
-      <View style={[styles.inputContainer, isFocused && styles.inputFocused]}>
-        <Animated.View style={[styles.bracket, styles.bracketLeft, bracketStyle('left')]} />
-        <Icon size={20} color={isFocused ? "#00F0FF" : "#555"} style={styles.inputIcon} />
-        <TextInput
-          style={styles.textInput}
-          placeholder={placeholder}
-          placeholderTextColor="#444"
-          value={value}
-          onChangeText={onChangeText}
-          secureTextEntry={secureTextEntry}
-          keyboardType={keyboardType}
-          onFocus={() => { setIsFocused(true); Haptics.selectionAsync(); }}
-          onBlur={() => setIsFocused(false)}
-          autoCapitalize="none"
-        />
-        <Animated.View style={[styles.bracket, styles.bracketRight, bracketStyle('right')]} />
-      </View>
-    </Animated.View>
-  );
-};
-
-const SecurityAnalyzer = ({ password }: { password: string }) => {
-  const strength = Math.min(password.length / 8, 1);
-  const color = strength < 0.5 ? '#FF003C' : strength < 0.8 ? '#FFBD2E' : '#00F0FF';
-  const label = strength < 0.5 ? 'WEAK' : strength < 0.8 ? 'MODERATE' : 'SECURE';
-
-  const widthStyle = useAnimatedStyle(() => ({
-    width: withSpring(`${strength * 100}%`, { damping: 20 }),
-    backgroundColor: withTiming(color),
-  }));
-
-  if (password.length === 0) return null;
-
-  return (
-    <Animated.View entering={FadeIn} layout={Layout.springify()} style={styles.securityContainer}>
-      <View style={styles.securityHeader}>
-        <Text style={styles.securityLabel}>PASSWORD SECURITY:</Text>
-        <Text style={[styles.securityValue, { color }]}>{label}</Text>
-      </View>
-      <View style={styles.securityBarBg}>
-        <Animated.View style={[styles.securityBarFill, widthStyle]} />
-      </View>
-    </Animated.View>
-  );
-};
-
-// --- 3. MAIN SCREEN ---
 
 export default function Signup() {
   const router = useRouter();
-  const [name, setName] = useState(""); // <--- 2. Added name state
+
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [accessCode, setAccessCode] = useState("");
-  const [showAccessCode, setShowAccessCode] = useState(false);
-  
   const [isLoading, setIsLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const handleSignup = async () => {
-    // Updated console log to include name
-    console.log("Attempting signup with:", { name, email, password, accessCode });
-    
-    // Updated validation to check for name
-    if (!name || !email || !password) {
-      Alert.alert("Missing Info", "Please provide your name, email, and password.");
+    if (isLoading) return;
+
+    const trimmedName = name.trim();
+    const trimmedEmail = email.trim();
+    const trimmedPassword = password.trim();
+
+    if (!trimmedName || !trimmedEmail || !trimmedPassword) {
+      Alert.alert("Missing Info", "Please fill all fields.");
       return;
     }
 
@@ -176,145 +50,89 @@ export default function Signup() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
     try {
-      // NOTE: Ensure your API service also accepts 'name' as a parameter
-      await api.signup(name, email, password);
+      /* ---------- SIGNUP ---------- */
+      const signupRes = await api.signup(trimmedName, trimmedEmail, trimmedPassword);
+
+      if (!signupRes) throw new Error("Signup failed");
+
+      /* ---------- AUTO LOGIN ---------- */
+      const loginRes = await api.login(trimmedEmail, trimmedPassword);
+
+      if (!loginRes) throw new Error("Login failed");
 
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      router.replace("/auth/login");
 
+      router.replace("/details");
     } catch (error: any) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert("Registration Failed", error.message);
+
+      const message =
+        error?.response?.data?.message ||
+        error?.message ||
+        "Something went wrong. Please try again.";
+
+      Alert.alert("Registration Failed", message);
     } finally {
       setIsLoading(false);
     }
   };
 
-
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" />
-      <GridBackground />
-      
-      <View style={styles.corePosition}>
-        <CoreReactor />
-      </View>
 
-      <KeyboardAvoidingView 
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={{ flex: 1 }}
-      >
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-          
-          <Animated.View entering={FadeIn.delay(200).springify()} style={styles.header}>
-            <View style={styles.iconBadge}>
-               <Cpu size={24} color="#000" />
-            </View>
-            <Text style={styles.title}>Initialize Profile</Text>
-            <Text style={styles.subtitle}>Join the network to start building.</Text>
+      <View style={styles.glow} />
+
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+
+          <Animated.View entering={FadeInDown.duration(800)} style={styles.logoWrap}>
+            <Image source={require("../../assets/images/logo.jpg")} style={styles.logo} />
           </Animated.View>
 
-          <View style={styles.terminalCard}>
-            <View style={styles.terminalHeader}>
-              <View style={styles.dotRow}>
-                <View style={[styles.dot, {backgroundColor: '#FF5F56'}]} />
-                <View style={[styles.dot, {backgroundColor: '#FFBD2E'}]} />
-              </View>
-              <Text style={styles.terminalId}>REGISTRATION_PROTOCOL_V2</Text>
-            </View>
+          <Animated.View entering={FadeInDown.delay(200)}>
+            <Text style={styles.title}>Create your account</Text>
+            <Text style={styles.subtitle}>Start building with confidence.</Text>
+          </Animated.View>
 
-            <View style={styles.formContent}>
-              
-              {/* --- 3. Added Name Input Field --- */}
-              <CyberInput 
-                delay={300}
-                icon={User}
-                label="Full Name"
-                placeholder="John Doe"
-                value={name}
-                onChangeText={setName}
-              />
+          <Animated.View entering={FadeInDown.delay(300)} style={styles.card}>
+            <BlurView intensity={40} tint="dark" style={StyleSheet.absoluteFill} />
 
-              <CyberInput 
-                delay={400} // Increased delay for cascade effect
-                icon={Mail}
-                label="Email"
-                placeholder="founder@startup.com"
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-              />
+            <Input icon={<User size={18} color="#777" />} placeholder="Full Name" value={name} onChangeText={setName} />
+            <Input icon={<Mail size={18} color="#777" />} placeholder="Email Address" value={email} onChangeText={setEmail} />
 
-              <CyberInput 
-                delay={500} // Increased delay
-                icon={Lock}
-                label="Password"
-                placeholder="Create a secure password"
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry
-              />
-              
-              <SecurityAnalyzer password={password} />
+            <Input
+              icon={<Lock size={18} color="#777" />}
+              placeholder="Password"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry={!showPassword}
+              rightIcon={
+                <Pressable onPress={() => setShowPassword(!showPassword)}>
+                  {showPassword ? <EyeOff size={18} color="#FFF" /> : <Eye size={18} color="#777" />}
+                </Pressable>
+              }
+            />
 
-              {showAccessCode ? (
-                 <CyberInput 
-                    delay={100}
-                    icon={Key}
-                    label="Corporate Access Code"
-                    placeholder="ENTER_CODE"
-                    value={accessCode}
-                    onChangeText={setAccessCode}
-                 />
-              ) : (
-                <Animated.View entering={FadeIn.delay(600)} layout={Layout.springify()}>
-                   <Pressable 
-                      onPress={() => {
-                          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                          setShowAccessCode(true);
-                      }}
-                      style={styles.accessToggle}
-                   >
-                      <View style={styles.radioCircle} />
-                      <Text style={styles.accessText}>I have a corporate invite code</Text>
-                   </Pressable>
-                </Animated.View>
-              )}
-            </View>
-          </View>
-
-          <Animated.View entering={FadeIn.delay(700)} style={styles.footer}>
-            <Pressable 
-              onPress={handleSignup}
-              disabled={isLoading} 
-              style={({pressed}) => [
-                styles.primaryBtn,
-                pressed && { transform: [{scale: 0.98}], opacity: 0.9 },
-                isLoading && { opacity: 0.8 } 
-              ]}
-            >
-              <LinearGradient
-                colors={['#00F0FF', '#0044FF']}
-                start={{x: 0, y: 0}} end={{x: 1, y: 0}}
-                style={StyleSheet.absoluteFill}
-              />
-              {isLoading ? (
-                <ActivityIndicator color="#000" size="small" />
-              ) : (
-                <>
-                  <Text style={styles.btnText}>Create Account</Text>
-                  <ArrowRight size={20} color="#000" style={{ marginLeft: 8 }} />
-                </>
-              )}
+            <Pressable onPress={handleSignup} style={styles.button} disabled={isLoading}>
+              <LinearGradient colors={["#FFF", "#DDD"]} style={styles.buttonGradient}>
+                {isLoading ? (
+                  <ActivityIndicator color="#000" />
+                ) : (
+                  <>
+                    <Text style={styles.buttonText}>Create Account</Text>
+                    <ArrowRight size={18} color="#000" />
+                  </>
+                )}
+              </LinearGradient>
             </Pressable>
-
-            <View style={styles.loginRow}>
-              <Text style={styles.mutedText}>Already registered?</Text>
-              <Pressable onPress={() => router.push("/auth/login")}>
-                <Text style={styles.linkText}>Log In</Text>
-              </Pressable>
-            </View>
           </Animated.View>
+
+          <Pressable onPress={() => router.back()}>
+            <Text style={styles.footerText}>
+              Already have an account? <Text style={{ color: "#FFF" }}>Log in</Text>
+            </Text>
+          </Pressable>
 
         </ScrollView>
       </KeyboardAvoidingView>
@@ -322,78 +140,81 @@ export default function Signup() {
   );
 }
 
-// --- STYLES ---
+/* ---------- Input ---------- */
+
+const Input = ({ icon, rightIcon, ...props }: any) => (
+  <View style={styles.input}>
+    {icon}
+    <TextInput {...props} style={styles.inputText} placeholderTextColor="#555" />
+    {rightIcon}
+  </View>
+);
+
+/* ---------- Styles ---------- */
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000" },
-  scrollContent: { flexGrow: 1, justifyContent: "center", padding: 24, paddingBottom: 50 },
-  
-  corePosition: { position: 'absolute', bottom: -100, left: -100 },
-  coreContainer: { width: 400, height: 400, justifyContent: 'center', alignItems: 'center' },
-  coreRing: { width: 300, height: 300, borderRadius: 150, opacity: 0.5 },
 
-  header: { marginBottom: 32 },
-  iconBadge: { 
-    width: 48, height: 48, backgroundColor: '#00F0FF', borderRadius: 12, 
-    justifyContent: 'center', alignItems: 'center', marginBottom: 16,
-    shadowColor: '#00F0FF', shadowOpacity: 0.5, shadowRadius: 10
+  glow: {
+    position: "absolute",
+    top: -120,
+    alignSelf: "center",
+    width: width * 0.9,
+    height: 300,
+    borderRadius: 200,
+    backgroundColor: "rgba(255,255,255,0.04)",
   },
-  title: { color: '#FFF', fontSize: 32, fontWeight: '800', marginBottom: 8, letterSpacing: 0.5 },
-  subtitle: { color: '#888', fontSize: 16, fontWeight: '400' },
 
-  terminalCard: {
-    backgroundColor: 'rgba(15, 15, 20, 0.8)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
-    borderRadius: 16, overflow: 'hidden', marginBottom: 32
+  content: {
+    padding: 28,
+    paddingTop: height * 0.08,
   },
-  terminalHeader: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingHorizontal: 16, paddingVertical: 12,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)'
-  },
-  dotRow: { flexDirection: 'row', gap: 6 },
-  dot: { width: 10, height: 10, borderRadius: 5 },
-  terminalId: { color: 'rgba(255,255,255,0.3)', fontSize: 10, fontWeight: '700', letterSpacing: 1 },
-  formContent: { padding: 24 },
 
-  inputWrapper: { marginBottom: 20 },
-  inputLabel: { color: '#888', fontSize: 12, fontWeight: '600', marginBottom: 8 },
-  inputContainer: {
-    flexDirection: 'row', alignItems: 'center', height: 52,
-    backgroundColor: 'rgba(0,0,0,0.3)', borderRadius: 6,
-    paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: '#333'
-  },
-  inputFocused: { borderBottomColor: '#00F0FF', backgroundColor: 'rgba(0, 240, 255, 0.05)' },
-  inputIcon: { opacity: 0.8 },
-  textInput: { flex: 1, color: '#FFF', fontSize: 16, marginLeft: 10 },
-  bracket: { position: 'absolute', width: 6, height: 12, borderColor: '#00F0FF', opacity: 0 },
-  bracketLeft: { left: 0, borderLeftWidth: 2, borderTopWidth: 2, borderBottomWidth: 2, height: '60%' },
-  bracketRight: { right: 0, borderRightWidth: 2, borderTopWidth: 2, borderBottomWidth: 2, height: '60%' },
+  logoWrap: { alignItems: "center", marginBottom: 30 },
+  logo: { width: 70, height: 70, borderRadius: 20 },
 
-  securityContainer: { marginTop: -10, marginBottom: 24 },
-  securityHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
-  securityLabel: { color: '#444', fontSize: 10, fontWeight: '700' },
-  securityValue: { fontSize: 10, fontWeight: '800' },
-  securityBarBg: { height: 4, backgroundColor: '#222', borderRadius: 2, overflow: 'hidden' },
-  securityBarFill: { height: '100%' },
+  title: { fontSize: 34, color: "#FFF", fontWeight: "700" },
+  subtitle: { color: "#777", marginTop: 6, marginBottom: 30 },
 
-  accessToggle: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8 },
-  radioCircle: { 
-    width: 16, height: 16, borderRadius: 8, borderWidth: 1, borderColor: '#00F0FF', 
-    marginRight: 10, backgroundColor: 'rgba(0,240,255,0.1)' 
+  card: {
+    borderRadius: 28,
+    padding: 24,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+    marginBottom: 30,
   },
-  accessText: { color: '#00F0FF', fontSize: 14, fontWeight: '600' },
 
-  footer: {},
-  primaryBtn: {
-    height: 56, borderRadius: 12, overflow: 'hidden',
-    flexDirection: 'row', justifyContent: 'center', alignItems: 'center',
-    shadowColor: '#00F0FF', shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3, shadowRadius: 10, marginBottom: 24
+  input: {
+    flexDirection: "row",
+    alignItems: "center",
+    height: 54,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,255,255,0.03)",
+    paddingHorizontal: 16,
+    marginBottom: 16,
   },
-  btnText: { color: '#000', fontSize: 16, fontWeight: 'bold' },
-  loginRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
-  mutedText: { color: '#666', fontSize: 14, marginRight: 6 },
-  linkText: { color: '#00F0FF', fontSize: 14, fontWeight: 'bold' },
+
+  inputText: {
+    flex: 1,
+    marginLeft: 10,
+    color: "#FFF",
+    fontSize: 16,
+  },
+
+  button: { height: 56, borderRadius: 16, overflow: "hidden", marginTop: 10 },
+  buttonGradient: {
+    flex: 1,
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 8,
+  },
+  buttonText: { color: "#000", fontWeight: "700", fontSize: 16 },
+
+  footerText: {
+    textAlign: "center",
+    color: "#777",
+    fontSize: 14,
+  },
 });

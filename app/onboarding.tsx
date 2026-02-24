@@ -1,459 +1,222 @@
-import { BlurView } from "expo-blur";
-import * as Haptics from "expo-haptics";
-import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   Dimensions,
-  Platform,
   Pressable,
   StatusBar,
   StyleSheet,
   Text,
   View,
-  ViewToken
+  Image,
 } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { useRouter } from "expo-router";
+import * as Haptics from "expo-haptics";
 import Animated, {
-  Easing,
-  Extrapolation,
   interpolate,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming,
+  withSpring,
+  SharedValue,
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Svg, { Defs, Path, Pattern, Rect } from "react-native-svg";
 
-const { width, height } = Dimensions.get("window");
+const { width } = Dimensions.get("window");
 
-// --- CONFIG ---
-const CARD_WIDTH = width * 0.85; 
-const CARD_HEIGHT = height * 0.55; 
-
-// --- DATA ---
-const ONBOARDING_DATA = [
-  {
-    key: "scan",
-    label: "PHASE 01 // INPUT",
-    title: "CAPTURE\nREALITY",
-    subtitle: "VISUAL DECONSTRUCTION",
-    description: "Aim camera. AI strips object to raw geometry & physics data.",
-    accent: "#00F0FF", // Neon Cyan
-    icon: "◉",
-  },
-  {
-    key: "analyze",
-    label: "PHASE 02 // PROCESS",
-    title: "GLOBAL\nINTEL",
-    subtitle: "PATENT MATCHING",
-    description: "Cross-referencing 50M+ patents to find market gaps.",
-    accent: "#FF003C", // Neon Red
-    icon: "◈",
-  },
-  {
-    key: "forge",
-    label: "PHASE 03 // OUTPUT",
-    title: "FORGE\nPRODUCT",
-    subtitle: "GENERATION COMPLETE",
-    description: "Blueprints, BOMs, and pitch decks created instantly.",
-    accent: "#FACC15", // Neon Yellow
-    icon: "▣",
-  },
-];
-
-// --- COMPONENTS ---
-
-// 1. Rotating Nebula Background
-const RotatingNebula = ({ accent }: { accent: string }) => {
-  const rotation = useSharedValue(0);
-
-  useEffect(() => {
-    rotation.value = withRepeat(
-      withTiming(360, { duration: 8000, easing: Easing.linear }),
-      -1,
-      false
-    );
-  }, []);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${rotation.value}deg` }],
-  }));
-
-  return (
-    <Animated.View style={[styles.nebulaContainer, animatedStyle]}>
-      <LinearGradient
-        colors={[accent, 'transparent']}
-        style={{ width: width, height: width, borderRadius: width / 2, opacity: 0.4 }}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-      />
-    </Animated.View>
-  );
-};
-
-// 2. Animated Scanner Line
-const ScannerLine = ({ accent }: { accent: string }) => {
-  const positionY = useSharedValue(0);
-  
-  useEffect(() => {
-    positionY.value = withRepeat(
-      withSequence(
-        withTiming(CARD_HEIGHT, { duration: 2000, easing: Easing.linear }),
-        withTiming(0, { duration: 0 }) 
-      ),
-      -1,
-      true
-    );
-  }, []);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: positionY.value }]
-  }));
-
-  return (
-    <Animated.View style={[styles.scannerLine, { backgroundColor: accent, shadowColor: accent }, animatedStyle]}>
-        <LinearGradient 
-            colors={['transparent', accent, 'transparent']} 
-            start={{x: 0, y: 0}} end={{x: 1, y: 0}}
-            style={{flex: 1}} 
-        />
-    </Animated.View>
-  );
+// Simple Data
+interface Step {
+  title: string;
+  desc: string;
 }
 
-// 3. The HoloCard
-const HoloCard = ({ item, index, scrollX }: { item: typeof ONBOARDING_DATA[0], index: number, scrollX: any }) => {
-  const animatedStyle = useAnimatedStyle(() => {
-    const inputRange = [(index - 1) * width, index * width, (index + 1) * width];
-    const scale = interpolate(scrollX.value, inputRange, [0.85, 1, 0.85], Extrapolation.CLAMP);
-    const rotateY = interpolate(scrollX.value, inputRange, [15, 0, -15], Extrapolation.CLAMP);
-    const opacity = interpolate(scrollX.value, inputRange, [0.5, 1, 0.5], Extrapolation.CLAMP);
-    
-    return {
-      transform: [{ perspective: 1000 }, { scale }, { rotateY: `${rotateY}deg` }],
-      opacity
-    };
-  });
-
-  return (
-    <View style={{ width, alignItems: "center", justifyContent: "center" }}>
-      <Animated.View style={[styles.cardContainer, animatedStyle]}>
-        {/* Background Glow */}
-        <RotatingNebula accent={item.accent} />
-        
-        {/* Glass Surface */}
-        <BlurView intensity={Platform.OS === 'ios' ? 40 : 100} tint="dark" style={StyleSheet.absoluteFill} />
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.6)' }]} />
-
-        {/* Scanner Animation */}
-        <ScannerLine accent={item.accent} />
-
-        {/* Content */}
-        <View style={styles.cardContent}>
-            {/* Top Badge */}
-            <View style={[styles.badge, { borderColor: item.accent }]}>
-                <Text style={[styles.badgeText, { color: item.accent }]}>{item.label}</Text>
-            </View>
-
-            {/* Icon */}
-            <Text style={[styles.cardIcon, { color: item.accent, textShadowColor: item.accent }]}>
-                {item.icon}
-            </Text>
-
-            {/* Titles */}
-            <View>
-                <Text style={styles.title}>{item.title}</Text>
-                <Text style={[styles.subtitle, { color: item.accent }]}>{item.subtitle}</Text>
-            </View>
-
-            {/* Description */}
-            <Text style={styles.description}>{item.description}</Text>
-        </View>
-
-        {/* Borders */}
-        <View style={[styles.borderBox, { borderColor: item.accent }]} />
-        {/* Corner Accents */}
-        <View style={[styles.corner, styles.cornerTL, { borderTopColor: item.accent, borderLeftColor: item.accent }]} />
-        <View style={[styles.corner, styles.cornerBR, { borderBottomColor: item.accent, borderRightColor: item.accent }]} />
-      </Animated.View>
-    </View>
-  );
-};
+const STEPS: Step[] = [
+  {
+    title: "Capture\nReality.",
+    desc: "Turn your physical world into intelligent digital data.",
+  },
+  {
+    title: "Analyze\nDeeply.",
+    desc: "Discover hidden risks and insights in real-time.",
+  },
+  {
+    title: "Build\nBetter.",
+    desc: "Innovate with confidence and precision.",
+  },
+];
 
 export default function Onboarding() {
   const router = useRouter();
   const scrollX = useSharedValue(0);
-  // FIX: Explicitly type the ref to Animated.FlatList to avoid TS errors
-  const flatListRef = useRef<Animated.FlatList<any>>(null);
-  const [currentIndex, setCurrentIndex] = useState(0);
+  const listRef = useRef<any>(null);
+  const [activeTab, setActiveTab] = useState(0);
 
-  // FIX: Use the Reanimated handler, NOT Animated.event
-  const onScroll = useAnimatedScrollHandler((event) => {
-    scrollX.value = event.contentOffset.x;
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      scrollX.value = e.contentOffset.x;
+    },
   });
 
-  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
-    if (viewableItems.length > 0 && viewableItems[0].index !== null) {
-      setCurrentIndex(viewableItems[0].index);
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
-  }).current;
-
-  const handleNext = () => {
+  const next = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    if (currentIndex < ONBOARDING_DATA.length - 1) {
-      // FIX: Access the internal flatlist ref if needed, or cast it
-      flatListRef.current?.scrollToIndex({ index: currentIndex + 1 });
+    if (activeTab < STEPS.length - 1) {
+      listRef.current.scrollToIndex({ index: activeTab + 1 });
     } else {
       router.replace("/auth");
     }
   };
 
-  const currentAccent = ONBOARDING_DATA[currentIndex].accent;
-
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
+      <StatusBar barStyle="light-content" />
       
-      {/* 1. Global Background Grid */}
-      <View style={styles.bgGrid}>
-        <LinearGradient colors={['#050510', '#000']} style={StyleSheet.absoluteFill} />
-        <Svg height="100%" width="100%" style={{ opacity: 0.3 }}>
-          <Defs>
-            <Pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
-              <Path d="M 40 0 L 0 0 0 40" fill="none" stroke={currentAccent} strokeWidth="0.5" />
-            </Pattern>
-          </Defs>
-          <Rect width="100%" height="100%" fill="url(#grid)" />
-        </Svg>
-        <LinearGradient 
-            colors={['#000', 'transparent', '#000']} 
-            style={StyleSheet.absoluteFill} 
-        />
+      {/* Subtle Background Glow */}
+      <View style={StyleSheet.absoluteFill}>
+        <View style={styles.bgGlow} />
       </View>
 
       <SafeAreaView style={{ flex: 1 }}>
-        
-        {/* 2. Header */}
+        {/* Top Branding */}
         <View style={styles.header}>
-            <Text style={styles.brand}>PERKART<Text style={{fontWeight:'300', color:'#888'}}>FORGE</Text></Text>
-            <Pressable onPress={() => router.replace('/auth')}>
-                <Text style={styles.skip}>SKIP &gt;</Text>
-            </Pressable>
+          <View style={styles.brand}>
+            <Image source={require("../assets/images/logo.jpg")} style={styles.logo} />
+            <Text style={styles.brandTitle}>PERKART</Text>
+          </View>
+          <Pressable onPress={() => router.replace("/auth")}>
+            <Text style={styles.skip}>Skip</Text>
+          </Pressable>
         </View>
 
-        {/* 3. Main Carousel (FIXED) */}
+        {/* Content Slides */}
         <Animated.FlatList
-            ref={flatListRef}
-            data={ONBOARDING_DATA}
-            renderItem={({ item, index }) => <HoloCard item={item} index={index} scrollX={scrollX} />}
-            keyExtractor={(item) => item.key}
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            // FIX: Using the correct Reanimated scroll handler
-            onScroll={onScroll} 
-            onViewableItemsChanged={onViewableItemsChanged}
-            viewabilityConfig={{ viewAreaCoveragePercentThreshold: 50 }}
-            scrollEventThrottle={16}
+          ref={listRef}
+          data={STEPS}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
+          onMomentumScrollEnd={(e) => 
+            setActiveTab(Math.round(e.nativeEvent.contentOffset.x / width))
+          }
+          renderItem={({ item, index }) => (
+            <Slide item={item} index={index} scrollX={scrollX} />
+          )}
         />
 
-        {/* 4. FOOTER */}
+        {/* Bottom Controls */}
         <View style={styles.footer}>
-            
-            {/* Paginator */}
-            <View style={styles.paginator}>
-                {ONBOARDING_DATA.map((_, i) => (
-                    <View 
-                        key={i} 
-                        style={[
-                            styles.dot, 
-                            { 
-                                backgroundColor: i === currentIndex ? currentAccent : '#333',
-                                width: i === currentIndex ? 30 : 6
-                            }
-                        ]} 
-                    />
-                ))}
-            </View>
+          <View style={styles.pagination}>
+            {STEPS.map((_, i) => (
+              <Dot key={i} index={i} scrollX={scrollX} />
+            ))}
+          </View>
 
-            {/* THE BIG BUTTON */}
-            <Pressable 
-                onPress={handleNext} 
-                style={({pressed}) => [
-                    styles.primaryBtn, 
-                    { backgroundColor: currentAccent, shadowColor: currentAccent },
-                    pressed && { transform: [{scale: 0.98}] }
-                ]}
-            >
-                <Text style={styles.btnText}>
-                    {currentIndex === ONBOARDING_DATA.length - 1 ? "INITIALIZE SYSTEM" : "NEXT PHASE"}
-                </Text>
-            </Pressable>
+          <Pressable style={styles.btn} onPress={next}>
+            <Text style={styles.btnText}>
+              {activeTab === STEPS.length - 1 ? "Get Started" : "Continue"}
+            </Text>
+          </Pressable>
         </View>
-
       </SafeAreaView>
     </View>
   );
 }
 
-// --- STYLES ---
+/* --- Small Components --- */
+
+const Slide = ({ item, index, scrollX }: { item: Step, index: number, scrollX: SharedValue<number> }) => {
+  const animatedStyle = useAnimatedStyle(() => {
+    const opacity = interpolate(
+      scrollX.value,
+      [(index - 0.6) * width, index * width, (index + 0.6) * width],
+      [0, 1, 0]
+    );
+    return { opacity };
+  });
+
+  return (
+    <View style={styles.slide}>
+      <Animated.View style={[styles.slideContent, animatedStyle]}>
+        <Text style={styles.title}>{item.title}</Text>
+        <Text style={styles.desc}>{item.desc}</Text>
+      </Animated.View>
+    </View>
+  );
+};
+
+const Dot = ({ index, scrollX }: { index: number, scrollX: SharedValue<number> }) => {
+  const style = useAnimatedStyle(() => {
+    const isActive = interpolate(
+      scrollX.value,
+      [(index - 1) * width, index * width, (index + 1) * width],
+      [0.2, 1, 0.2],
+      "clamp"
+    );
+    const dotWidth = interpolate(
+      scrollX.value,
+      [(index - 1) * width, index * width, (index + 1) * width],
+      [8, 24, 8],
+      "clamp"
+    );
+    return { opacity: isActive, width: dotWidth };
+  });
+  return <Animated.View style={[styles.dot, style]} />;
+};
+
+/* --- Styles --- */
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#000",
-  },
-  bgGrid: {
-    ...StyleSheet.absoluteFillObject,
-  },
+  container: { flex: 1, backgroundColor: "#000" },
   
-  // Header
+  bgGlow: {
+    position: "absolute",
+    top: -150,
+    width: width * 1.5,
+    height: width * 1.5,
+    borderRadius: 999,
+    backgroundColor: "rgba(255, 255, 255, 0.05)",
+    alignSelf: "center",
+  },
+
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 24,
-    paddingTop: 10,
-    height: 60,
-  },
-  brand: {
-    color: '#FFF',
-    fontSize: 20,
-    fontWeight: '900',
-    letterSpacing: 1,
-  },
-  skip: {
-    color: '#666',
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 1,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: 24,
   },
 
-  // Card
-  cardContainer: {
-    width: CARD_WIDTH,
-    height: CARD_HEIGHT,
-    borderRadius: 30,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cardContent: {
-    flex: 1,
-    padding: 30,
-    justifyContent: 'space-between',
-    width: '100%',
-    zIndex: 10,
-  },
-  nebulaContainer: {
-    position: 'absolute',
-    top: -100,
-    left: -100,
-  },
-  scannerLine: {
-      position: 'absolute',
-      width: '100%',
-      height: 2,
-      shadowOffset: {width:0, height:0},
-      shadowOpacity: 1,
-      shadowRadius: 10,
-      opacity: 0.7,
-  },
+  brand: { flexDirection: "row", alignItems: "center", gap: 10 },
+  logo: { width: 30, height: 30, borderRadius: 6 },
+  brandTitle: { color: "#FFF", fontSize: 16, fontWeight: "900", letterSpacing: 3 },
+  skip: { color: "#555", fontSize: 14, fontWeight: "600" },
 
-  // Card Internal UI
-  badge: {
-    borderWidth: 1,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 20,
-    alignSelf: 'flex-start',
-    backgroundColor: 'rgba(0,0,0,0.5)',
-  },
-  badgeText: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 2,
-  },
-  cardIcon: {
-      fontSize: 40,
-      textAlign: 'right',
-      marginTop: -40,
-      textShadowRadius: 20,
-  },
+  slide: { width, justifyContent: "center", padding: 40 },
+  slideContent: { marginTop: -60 },
   title: {
-      color: '#FFF',
-      fontSize: 46,
-      fontWeight: '900',
-      lineHeight: 46,
-      letterSpacing: -1,
-      marginBottom: 10,
+    color: "#FFF",
+    fontSize: 62,
+    fontWeight: "800",
+    letterSpacing: -2,
+    lineHeight: 62,
   },
-  subtitle: {
-      fontSize: 14,
-      fontWeight: '700',
-      letterSpacing: 3,
-      textTransform: 'uppercase',
-  },
-  description: {
-      color: '#CCC',
-      fontSize: 16,
-      lineHeight: 24,
-      maxWidth: '90%',
+  desc: {
+    color: "#888",
+    fontSize: 20,
+    marginTop: 20,
+    lineHeight: 28,
+    fontWeight: "400",
   },
 
-  // Borders
-  borderBox: {
-      ...StyleSheet.absoluteFillObject,
-      borderRadius: 30,
-      borderWidth: 1,
-      opacity: 0.3,
-  },
-  corner: {
-      position: 'absolute',
-      width: 30,
-      height: 30,
-      borderWidth: 0,
-  },
-  cornerTL: { top: 0, left: 0, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: 30 },
-  cornerBR: { bottom: 0, right: 0, borderBottomWidth: 4, borderRightWidth: 4, borderBottomRightRadius: 30 },
+  footer: { padding: 24, paddingBottom: 40 },
+  pagination: { flexDirection: "row", gap: 8, marginBottom: 32, justifyContent: "flex-start" },
+  dot: { height: 4, borderRadius: 2, backgroundColor: "#FFF" },
 
-  // Footer
-  footer: {
-      height: 140, // Fixed height ensures space for the button
-      justifyContent: 'center',
-      alignItems: 'center',
-      paddingHorizontal: 24,
-      paddingBottom: 20,
+  btn: {
+    backgroundColor: "#FFF",
+    height: 64,
+    borderRadius: 18,
+    justifyContent: "center",
+    alignItems: "center",
   },
-  paginator: {
-      flexDirection: 'row',
-      marginBottom: 20,
-      height: 6,
-      alignItems: 'center',
-      gap: 6,
-  },
-  dot: {
-      height: 6,
-      borderRadius: 3,
-  },
-  primaryBtn: {
-      width: '100%',
-      height: 60,
-      borderRadius: 16,
-      justifyContent: 'center',
-      alignItems: 'center',
-      shadowOffset: {width: 0, height: 4},
-      shadowOpacity: 0.5,
-      shadowRadius: 12,
-  },
-  btnText: {
-      color: '#000',
-      fontSize: 16,
-      fontWeight: '900',
-      letterSpacing: 1,
-  },
+  btnText: { color: "#000", fontSize: 18, fontWeight: "700" },
 });
