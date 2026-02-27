@@ -118,7 +118,7 @@ export default function BurgerNav({ active }: { active: string }) {
               <View style={styles.brandHeader}>
                 <View style={styles.brandLeft}>
                   <Image
-                    source={require("../assets/images/logo.jpg")}
+                    source={require("../assets/images/logo.png")}
                     style={styles.logo}
                   />
                   <Text style={styles.brandName}>PERKART</Text>

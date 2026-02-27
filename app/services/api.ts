@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-const BASE_URL = "http://35.154.231.42:8000/api";
+const BASE_URL = "http://api.perkart.in/api";
 
 /* ======================================================
    INTERNAL AUTH FETCH (Reusable)

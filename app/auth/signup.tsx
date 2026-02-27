@@ -87,7 +87,7 @@ export default function Signup() {
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
 
           <Animated.View entering={FadeInDown.duration(800)} style={styles.logoWrap}>
-            <Image source={require("../../assets/images/logo.jpg")} style={styles.logo} />
+            <Image source={require("../../assets/images/logo.png")} style={styles.logo} />
           </Animated.View>
 
           <Animated.View entering={FadeInDown.delay(200)}>

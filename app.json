@@ -1,38 +1,37 @@
 {
   "expo": {
-    "name": "perkart-forge-app",
+    "name": "Perkart",
     "slug": "perkart-forge-app",
     "version": "1.0.0",
     "orientation": "portrait",
     "scheme": "perkartforgeapp",
     "userInterfaceStyle": "automatic",
+    "icon": "./assets/images/logo.png",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.anonymous.perkartforgeapp"
+      "bundleIdentifier": "in.perkart.app"
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "foregroundImage": "./assets/images/logo.png"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "usesCleartextTraffic": true,
-      "package": "com.anonymous.perkartforgeapp"
+      "package": "in.perkart.app",
+      "permissions": ["INTERNET"]
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/logo.png"
     },
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash-icon.png",
+          "image": "./assets/images/logo.png",
           "imageWidth": 200,
           "resizeMode": "contain",
           "backgroundColor": "#ffffff",
@@ -43,8 +42,13 @@
       ]
     ],
     "experiments": {
-      "typedRoutes": true,
-      "reactCompiler": true
+      "typedRoutes": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "f4cb30bc-a093-4688-a1e2-19ce981eab99"
+      }
     }
   }
 }

@@ -78,7 +78,7 @@ export default function Onboarding() {
         {/* Top Branding */}
         <View style={styles.header}>
           <View style={styles.brand}>
-            <Image source={require("../assets/images/logo.jpg")} style={styles.logo} />
+            <Image source={require("../assets/images/logo.png")} style={styles.logo} />
             <Text style={styles.brandTitle}>PERKART</Text>
           </View>
           <Pressable onPress={() => router.replace("/auth")}>

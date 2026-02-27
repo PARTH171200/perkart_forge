@@ -25,7 +25,7 @@ import axios from "axios";
 
 const { width } = Dimensions.get("window");
 // BASE_URL kept exactly as provided
-const BASE_URL = "http://35.154.231.42:8000/api/ai";
+const BASE_URL = "http://api.perkart.in/api/ai";
 
 export default function BuildProcess() {
   const router = useRouter();
