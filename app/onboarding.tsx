@@ -8,7 +8,6 @@ import {
   View,
   Image,
 } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import Animated, {
@@ -18,29 +17,42 @@ import Animated, {
   useSharedValue,
   withSpring,
   SharedValue,
+  FadeInDown,
+  FadeIn,
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-const { width } = Dimensions.get("window");
+const { width, height } = Dimensions.get("window");
 
-// Simple Data
 interface Step {
+  label: string;
   title: string;
+  titleAccent: string;
   desc: string;
+  detail: string;
 }
 
 const STEPS: Step[] = [
   {
-    title: "Capture\nReality.",
-    desc: "Turn your physical world into intelligent digital data.",
+    label: "01 — Capture",
+    title: "Turn reality",
+    titleAccent: "into data.",
+    desc: "Transform your physical world into structured, intelligent digital signals.",
+    detail: "Scan · Digitize · Connect",
   },
   {
-    title: "Analyze\nDeeply.",
-    desc: "Discover hidden risks and insights in real-time.",
+    label: "02 — Analyze",
+    title: "Surface what",
+    titleAccent: "matters.",
+    desc: "Discover hidden risks and emerging opportunities in real-time.",
+    detail: "Risk · Insight · Signal",
   },
   {
-    title: "Build\nBetter.",
-    desc: "Innovate with confidence and precision.",
+    label: "03 — Build",
+    title: "Innovate with",
+    titleAccent: "confidence.",
+    desc: "Move fast on ideas that are original, safe, and worth building.",
+    detail: "Forge · Pulse · Launch",
   },
 ];
 
@@ -57,7 +69,7 @@ export default function Onboarding() {
   });
 
   const next = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (activeTab < STEPS.length - 1) {
       listRef.current.scrollToIndex({ index: activeTab + 1 });
     } else {
@@ -68,25 +80,39 @@ export default function Onboarding() {
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" />
-      
-      {/* Subtle Background Glow */}
-      <View style={StyleSheet.absoluteFill}>
-        <View style={styles.bgGlow} />
-      </View>
+
+      {/* Ambient radial glow — top center */}
+      <View style={styles.ambientTop} pointerEvents="none" />
+      {/* Second dimmer glow — lower */}
+      <View style={styles.ambientBottom} pointerEvents="none" />
 
       <SafeAreaView style={{ flex: 1 }}>
-        {/* Top Branding */}
-        <View style={styles.header}>
+
+        {/* ── HEADER ── */}
+        <Animated.View
+          entering={FadeIn.duration(600)}
+          style={styles.header}
+        >
           <View style={styles.brand}>
-            <Image source={require("../assets/images/logo.png")} style={styles.logo} />
+            <View style={styles.logoWrap}>
+              <Image
+                source={require("../assets/images/logo.png")}
+                style={styles.logo}
+              />
+            </View>
             <Text style={styles.brandTitle}>PERKART</Text>
           </View>
-          <Pressable onPress={() => router.replace("/auth")}>
+
+          <Pressable
+            onPress={() => router.replace("/auth")}
+            style={styles.skipBtn}
+            hitSlop={12}
+          >
             <Text style={styles.skip}>Skip</Text>
           </Pressable>
-        </View>
+        </Animated.View>
 
-        {/* Content Slides */}
+        {/* ── SLIDES ── */}
         <Animated.FlatList
           ref={listRef}
           data={STEPS}
@@ -95,128 +121,371 @@ export default function Onboarding() {
           showsHorizontalScrollIndicator={false}
           onScroll={onScroll}
           scrollEventThrottle={16}
-          onMomentumScrollEnd={(e) => 
+          onMomentumScrollEnd={(e) =>
             setActiveTab(Math.round(e.nativeEvent.contentOffset.x / width))
           }
           renderItem={({ item, index }) => (
             <Slide item={item} index={index} scrollX={scrollX} />
           )}
+          keyExtractor={(_, i) => String(i)}
         />
 
-        {/* Bottom Controls */}
+        {/* ── FOOTER ── */}
         <View style={styles.footer}>
-          <View style={styles.pagination}>
-            {STEPS.map((_, i) => (
-              <Dot key={i} index={i} scrollX={scrollX} />
-            ))}
+          {/* Step label + pagination combined */}
+          <View style={styles.paginationRow}>
+            <Text style={styles.stepCounter}>
+              {String(activeTab + 1).padStart(2, "0")}{" "}
+              <Text style={styles.stepCounterTotal}>/ {STEPS.length}</Text>
+            </Text>
+
+            <View style={styles.dots}>
+              {STEPS.map((_, i) => (
+                <Dot key={i} index={i} scrollX={scrollX} />
+              ))}
+            </View>
           </View>
 
+          {/* CTA Button */}
           <Pressable style={styles.btn} onPress={next}>
             <Text style={styles.btnText}>
               {activeTab === STEPS.length - 1 ? "Get Started" : "Continue"}
             </Text>
+            <View style={styles.btnArrow}>
+              <Text style={styles.btnArrowText}>→</Text>
+            </View>
           </Pressable>
         </View>
+
       </SafeAreaView>
     </View>
   );
 }
 
-/* --- Small Components --- */
+/* ─── Slide ─────────────────────────────────────────────────────────────── */
 
-const Slide = ({ item, index, scrollX }: { item: Step, index: number, scrollX: SharedValue<number> }) => {
-  const animatedStyle = useAnimatedStyle(() => {
+const Slide = ({
+  item,
+  index,
+  scrollX,
+}: {
+  item: Step;
+  index: number;
+  scrollX: SharedValue<number>;
+}) => {
+  const contentStyle = useAnimatedStyle(() => {
     const opacity = interpolate(
       scrollX.value,
-      [(index - 0.6) * width, index * width, (index + 0.6) * width],
+      [(index - 0.55) * width, index * width, (index + 0.55) * width],
       [0, 1, 0]
     );
-    return { opacity };
+    const translateY = interpolate(
+      scrollX.value,
+      [(index - 0.5) * width, index * width, (index + 0.5) * width],
+      [16, 0, 16]
+    );
+    return { opacity, transform: [{ translateY }] };
   });
 
   return (
     <View style={styles.slide}>
-      <Animated.View style={[styles.slideContent, animatedStyle]}>
-        <Text style={styles.title}>{item.title}</Text>
+      <Animated.View style={[styles.slideContent, contentStyle]}>
+        {/* Step label */}
+        <View style={styles.labelRow}>
+          <View style={styles.labelDot} />
+          <Text style={styles.slideLabel}>{item.label}</Text>
+        </View>
+
+        {/* Big headline — two lines, second line in dim white */}
+        <Text style={styles.titleLine1}>{item.title}</Text>
+        <Text style={styles.titleLine2}>{item.titleAccent}</Text>
+
+        {/* Divider */}
+        <View style={styles.divider} />
+
+        {/* Body copy */}
         <Text style={styles.desc}>{item.desc}</Text>
+
+        {/* Keyword pills */}
+        <View style={styles.pills}>
+          {item.detail.split(" · ").map((kw) => (
+            <View key={kw} style={styles.pill}>
+              <Text style={styles.pillText}>{kw}</Text>
+            </View>
+          ))}
+        </View>
       </Animated.View>
     </View>
   );
 };
 
-const Dot = ({ index, scrollX }: { index: number, scrollX: SharedValue<number> }) => {
+/* ─── Dot ────────────────────────────────────────────────────────────────── */
+
+const Dot = ({
+  index,
+  scrollX,
+}: {
+  index: number;
+  scrollX: SharedValue<number>;
+}) => {
   const style = useAnimatedStyle(() => {
-    const isActive = interpolate(
-      scrollX.value,
-      [(index - 1) * width, index * width, (index + 1) * width],
-      [0.2, 1, 0.2],
-      "clamp"
-    );
     const dotWidth = interpolate(
       scrollX.value,
       [(index - 1) * width, index * width, (index + 1) * width],
-      [8, 24, 8],
+      [5, 20, 5],
       "clamp"
     );
-    return { opacity: isActive, width: dotWidth };
+    const opacity = interpolate(
+      scrollX.value,
+      [(index - 1) * width, index * width, (index + 1) * width],
+      [0.25, 1, 0.25],
+      "clamp"
+    );
+    return { width: dotWidth, opacity };
   });
   return <Animated.View style={[styles.dot, style]} />;
 };
 
-/* --- Styles --- */
+/* ─── Styles ─────────────────────────────────────────────────────────────── */
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#000" },
-  
-  bgGlow: {
-    position: "absolute",
-    top: -150,
-    width: width * 1.5,
-    height: width * 1.5,
-    borderRadius: 999,
-    backgroundColor: "rgba(255, 255, 255, 0.05)",
-    alignSelf: "center",
+  container: {
+    flex: 1,
+    backgroundColor: "#080808",
   },
 
+  ambientTop: {
+    position: "absolute",
+    top: -height * 0.15,
+    alignSelf: "center",
+    width: width * 1.2,
+    height: width * 1.2,
+    borderRadius: width * 0.6,
+    backgroundColor: "rgba(255,255,255,0.032)",
+  },
+
+  ambientBottom: {
+    position: "absolute",
+    bottom: height * 0.1,
+    alignSelf: "center",
+    width: width * 0.7,
+    height: width * 0.7,
+    borderRadius: width * 0.35,
+    backgroundColor: "rgba(255,255,255,0.012)",
+  },
+
+  // ── Header
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    padding: 24,
+    paddingHorizontal: 26,
+    paddingTop: 8,
+    paddingBottom: 12,
   },
 
-  brand: { flexDirection: "row", alignItems: "center", gap: 10 },
-  logo: { width: 30, height: 30, borderRadius: 6 },
-  brandTitle: { color: "#FFF", fontSize: 16, fontWeight: "900", letterSpacing: 3 },
-  skip: { color: "#555", fontSize: 14, fontWeight: "600" },
+  brand: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
 
-  slide: { width, justifyContent: "center", padding: 40 },
-  slideContent: { marginTop: -60 },
-  title: {
-    color: "#FFF",
-    fontSize: 62,
+  logoWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.1)",
+    overflow: "hidden",
+    backgroundColor: "rgba(255,255,255,0.06)",
+  },
+
+  logo: {
+    width: 32,
+    height: 32,
+  },
+
+  brandTitle: {
+    color: "#FFFFFF",
+    fontSize: 14,
     fontWeight: "800",
-    letterSpacing: -2,
-    lineHeight: 62,
-  },
-  desc: {
-    color: "#888",
-    fontSize: 20,
-    marginTop: 20,
-    lineHeight: 28,
-    fontWeight: "400",
+    letterSpacing: 3.5,
   },
 
-  footer: { padding: 24, paddingBottom: 40 },
-  pagination: { flexDirection: "row", gap: 8, marginBottom: 32, justifyContent: "flex-start" },
-  dot: { height: 4, borderRadius: 2, backgroundColor: "#FFF" },
+  skipBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+    backgroundColor: "rgba(255,255,255,0.04)",
+  },
 
-  btn: {
-    backgroundColor: "#FFF",
-    height: 64,
-    borderRadius: 18,
+  skip: {
+    color: "rgba(255,255,255,0.35)",
+    fontSize: 13,
+    fontWeight: "500",
+    letterSpacing: 0.2,
+  },
+
+  // ── Slide
+  slide: {
+    width,
     justifyContent: "center",
+    paddingHorizontal: 28,
+  },
+
+  slideContent: {
+    marginTop: -40,
+  },
+
+  labelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 22,
+  },
+
+  labelDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: "rgba(255,255,255,0.4)",
+  },
+
+  slideLabel: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "rgba(255,255,255,0.35)",
+    letterSpacing: 1.6,
+    textTransform: "uppercase",
+  },
+
+  titleLine1: {
+    color: "rgba(255,255,255,0.55)",
+    fontSize: 52,
+    fontWeight: "700",
+    letterSpacing: -1.5,
+    lineHeight: 56,
+  },
+
+  titleLine2: {
+    color: "#FFFFFF",
+    fontSize: 52,
+    fontWeight: "700",
+    letterSpacing: -1.5,
+    lineHeight: 56,
+    marginBottom: 2,
+  },
+
+  divider: {
+    width: 40,
+    height: 1,
+    backgroundColor: "rgba(255,255,255,0.12)",
+    marginTop: 28,
+    marginBottom: 22,
+  },
+
+  desc: {
+    color: "rgba(255,255,255,0.42)",
+    fontSize: 17,
+    lineHeight: 26,
+    fontWeight: "400",
+    letterSpacing: 0.1,
+    maxWidth: "88%",
+  },
+
+  pills: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 28,
+    flexWrap: "wrap",
+  },
+
+  pill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.1)",
+    backgroundColor: "rgba(255,255,255,0.04)",
+  },
+
+  pillText: {
+    fontSize: 12,
+    color: "rgba(255,255,255,0.3)",
+    fontWeight: "500",
+    letterSpacing: 0.8,
+  },
+
+  // ── Footer
+  footer: {
+    paddingHorizontal: 26,
+    paddingBottom: 10,
+    paddingTop: 12,
+    gap: 24,
+  },
+
+  paginationRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+
+  stepCounter: {
+    fontSize: 22,
+    fontWeight: "700",
+    color: "#FFFFFF",
+    letterSpacing: -0.5,
+  },
+
+  stepCounterTotal: {
+    fontSize: 22,
+    fontWeight: "700",
+    color: "rgba(255,255,255,0.2)",
+  },
+
+  dots: {
+    flexDirection: "row",
+    gap: 6,
     alignItems: "center",
   },
-  btnText: { color: "#000", fontSize: 18, fontWeight: "700" },
+
+  dot: {
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: "#FFFFFF",
+  },
+
+  btn: {
+    height: 60,
+    borderRadius: 17,
+    backgroundColor: "#FFFFFF",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+  },
+
+  btnText: {
+    color: "#080808",
+    fontSize: 16,
+    fontWeight: "700",
+    letterSpacing: 0.1,
+  },
+
+  btnArrow: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: "rgba(0,0,0,0.1)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  btnArrowText: {
+    fontSize: 14,
+    color: "#080808",
+    fontWeight: "700",
+  },
 });

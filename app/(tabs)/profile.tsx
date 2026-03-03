@@ -10,7 +10,11 @@ import {
   ShieldCheck,
   User,
   Info,
-  Activity
+  Activity,
+  FileText,
+  Lock,
+  HelpCircle,
+  Star
 } from "lucide-react-native";
 import React, { useEffect, useState } from "react";
 import {
@@ -22,7 +26,8 @@ import {
   Text,
   View,
   Modal,
-  Dimensions
+  Dimensions,
+  Linking
 } from "react-native";
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -33,7 +38,6 @@ import BurgerNav from "../../components/bottomnav";
 
 const { width } = Dimensions.get("window");
 
-// Define a Type for the Profile to fix "never" errors
 interface UserProfile {
   company?: string;
   designation?: string;
@@ -44,7 +48,6 @@ export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   
-  // FIXED: Added <UserProfile | null> type
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [showTutorial, setShowTutorial] = useState(false);
   const [step, setStep] = useState(0);
@@ -131,12 +134,47 @@ export default function ProfileScreen() {
           </View>
         </View>
 
+        {/* Account Section */}
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionLabel}>ACCOUNT</Text>
+        </View>
         <View style={styles.menuContainer}>
           <MenuItem icon={User} label="Personal Details" path="/personal" />
           <MenuItem icon={CreditCard} label="Subscription Plans" path="/plans" />
           <MenuItem icon={Bell} label="Notifications" path="/notifications" />
-          {/* Added isLast here to match the type requirement */}
           <MenuItem icon={Settings} label="Settings" path="/settings" isLast />
+        </View>
+
+        {/* Legal Section */}
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionLabel}>LEGAL</Text>
+        </View>
+        <View style={styles.menuContainer}>
+          <MenuItem 
+  icon={Lock} 
+  label="Privacy Policy" 
+  path="/privacy-policy"
+/>
+          <MenuItem 
+  icon={FileText} 
+  label="Terms of Service" 
+  path="/terms"
+/>
+        </View>
+
+        {/* Support Section */}
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionLabel}>SUPPORT</Text>
+        </View>
+        <View style={styles.menuContainer}>
+          <MenuItem icon={HelpCircle} label="Help & Support" path="/support" />
+          <MenuItem 
+            icon={Star} 
+            label="Rate the App" 
+            path="/rate"
+            onPress={() => Linking.openURL("market://details?id=in.perkart.app")}
+            isLast
+          />
         </View>
 
         <Pressable
@@ -150,6 +188,8 @@ export default function ProfileScreen() {
           <LogOut size={18} color="#EF4444" />
           <Text style={styles.logoutText}>Log Out</Text>
         </Pressable>
+
+        <Text style={styles.versionText}>Version 1.0.0</Text>
 
       </ScrollView>
 
@@ -178,14 +218,14 @@ export default function ProfileScreen() {
   );
 }
 
-// FIXED: Made isLast optional (?) and typed props correctly
-function MenuItem({ icon: Icon, label, path, isLast }: { icon: any, label: string, path: any, isLast?: boolean }) {
+function MenuItem({ icon: Icon, label, path, isLast, onPress }: { icon: any, label: string, path: any, isLast?: boolean, onPress?: () => void }) {
   const router = useRouter();
   return (
     <Pressable 
         onPress={() => {
             Haptics.selectionAsync();
-            router.push(path);
+            if (onPress) onPress();
+            else router.push(path);
         }} 
         style={[styles.menuItem, isLast && { borderBottomWidth: 0 }]}
     >
@@ -215,13 +255,14 @@ const styles = StyleSheet.create({
   roleText: { color: "#555", fontSize: 14, fontWeight: "600", marginTop: 4 },
 
   section: { paddingHorizontal: 24, marginTop: 40 },
-  sectionLabel: { color: "#333", fontSize: 10, fontWeight: "900", letterSpacing: 2, marginBottom: 16 },
+  sectionHeaderRow: { paddingHorizontal: 24, marginTop: 30, marginBottom: 12 },
+  sectionLabel: { color: "#333", fontSize: 10, fontWeight: "900", letterSpacing: 2 },
   statsRow: { flexDirection: "row", gap: 12 },
   statCard: { flex: 1, padding: 20, borderRadius: 24, backgroundColor: "#0A0A0A", borderWidth: 1, borderColor: "#151515" },
   statValue: { color: "#FFF", fontSize: 18, fontWeight: "800", textAlign: "center" },
   statLabel: { color: "#444", fontSize: 10, fontWeight: "700", textAlign: "center", marginTop: 4, textTransform: 'uppercase' },
 
-  menuContainer: { marginHorizontal: 24, marginTop: 30, backgroundColor: '#0A0A0A', borderRadius: 28, borderWidth: 1, borderColor: '#151515', overflow: 'hidden' },
+  menuContainer: { marginHorizontal: 24, backgroundColor: '#0A0A0A', borderRadius: 28, borderWidth: 1, borderColor: '#151515', overflow: 'hidden' },
   menuItem: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 18, borderBottomWidth: 1, borderBottomColor: "#151515" },
   menuLeft: { flexDirection: "row", alignItems: "center", gap: 14 },
   menuIconBox: { width: 36, height: 36, borderRadius: 10, backgroundColor: '#151515', alignItems: 'center', justifyContent: 'center' },
@@ -229,6 +270,8 @@ const styles = StyleSheet.create({
 
   logoutBtn: { marginTop: 40, flexDirection: "row", gap: 10, justifyContent: "center", alignItems: "center" },
   logoutText: { color: "#EF4444", fontWeight: "700", fontSize: 14 },
+
+  versionText: { textAlign: 'center', color: '#222', fontSize: 12, fontWeight: '600', marginTop: 16 },
 
   modalOverlay: { flex: 1, justifyContent: "center", alignItems: "center" },
   tutorialCard: { width: "85%", backgroundColor: "#0F0F0F", padding: 32, borderRadius: 32, borderWidth: 1, borderColor: '#222' },

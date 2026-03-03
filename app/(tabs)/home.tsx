@@ -1,7 +1,7 @@
 import { BlurView } from "expo-blur";
 import { useRouter } from "expo-router";
 import { Sparkles, ShieldCheck, Info } from "lucide-react-native";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import {
   Pressable,
   ScrollView,
@@ -10,13 +10,71 @@ import {
   Text,
   View,
   Modal,
+  Dimensions,
+  Animated as RNAnimated,
 } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  FadeInUp,
+  withSpring,
+  withTiming,
+  useSharedValue,
+  useAnimatedStyle,
+  interpolate,
+  Easing,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import BurgerNav from "../../components/bottomnav";
 
+const { width } = Dimensions.get("window");
+
+// ─── Animated Pressable Card ───────────────────────────────────────────────
+function PressableCard({ children, style, onPress }: any) {
+  const scale = useSharedValue(1);
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  return (
+    <Animated.View style={[animStyle, style]}>
+      <Pressable
+        onPressIn={() => {
+          scale.value = withSpring(0.975, { damping: 20, stiffness: 300 });
+        }}
+        onPressOut={() => {
+          scale.value = withSpring(1, { damping: 20, stiffness: 300 });
+        }}
+        onPress={onPress}
+      >
+        {children}
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+// ─── Dot indicator ────────────────────────────────────────────────────────
+function StepDots({ total, current }: { total: number; current: number }) {
+  return (
+    <View style={{ flexDirection: "row", gap: 6, justifyContent: "center", marginBottom: 28 }}>
+      {Array.from({ length: total }).map((_, i) => (
+        <View
+          key={i}
+          style={{
+            width: i === current ? 18 : 6,
+            height: 6,
+            borderRadius: 3,
+            backgroundColor: i === current ? "#FFF" : "rgba(255,255,255,0.2)",
+          }}
+        />
+      ))}
+    </View>
+  );
+}
+
+// ─── Main Component ────────────────────────────────────────────────────────
 export default function Home() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -33,21 +91,25 @@ export default function Home() {
 
   const closeTutorial = async () => {
     setShowTutorial(false);
+    setStep(0);
     await AsyncStorage.setItem("perk_first_visit", "true");
   };
 
   const tutorialSteps = [
     {
-      title: "Welcome to Perkart",
-      text: "Perkart helps you innovate safely using two powerful systems.",
+      title: "Welcome to\nPerkart",
+      text: "Perkart helps you innovate safely using two powerful, complementary systems.",
+      icon: "✦",
     },
     {
       title: "Forge",
-      text: "Analyze ideas, discover patents, and find improvement opportunities.",
+      text: "Analyze ideas, uncover patents, and discover directions worth building.",
+      icon: "⚡",
     },
     {
       title: "Pulse",
-      text: "Check past failures, detect risks, and prevent dangerous repetition.",
+      text: "Surface global failure data and safety intelligence before you commit.",
+      icon: "🛡",
     },
   ];
 
@@ -60,249 +122,470 @@ export default function Home() {
     <View style={styles.container}>
       <StatusBar barStyle="light-content" />
 
-      {/* HEADER */}
-      <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
-        <BurgerNav active="home" />
+      {/* Ambient top glow */}
+      <View style={styles.ambientGlow} pointerEvents="none" />
 
-        <Pressable onPress={() => setShowTutorial(true)}>
-          <Info size={20} color="#888" />
+      {/* ── HEADER ── */}
+      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+        <BurgerNav active="home" />
+        <Pressable
+          onPress={() => { setStep(0); setShowTutorial(true); }}
+          style={styles.infoBtn}
+          hitSlop={12}
+        >
+          <Info size={17} color="rgba(255,255,255,0.4)" />
         </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={{ paddingBottom: 140 }}>
-        {/* HERO */}
-        <Animated.View entering={FadeInDown} style={styles.hero}>
-          <Text style={styles.title}>Welcome to Perkart</Text>
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: 140 }}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* ── HERO ── */}
+        <Animated.View entering={FadeInDown.duration(600).easing(Easing.out(Easing.cubic))} style={styles.hero}>
+          <View style={styles.eyebrow}>
+            <View style={styles.eyebrowDot} />
+            <Text style={styles.eyebrowText}>Innovation Platform</Text>
+          </View>
+
+          <Text style={styles.title}>Build smarter.{"\n"}Ship safer.</Text>
+
           <Text style={styles.subtitle}>
-            Build smarter ideas. Avoid costly mistakes. Innovate safely.
+            Two systems. One goal — ideas that are original, safe, and worth building.
           </Text>
         </Animated.View>
 
-        {/* FORGE */}
-        <View style={styles.section}>
-          <BlurView intensity={40} tint="dark" style={styles.glassCard}>
-            <View style={styles.row}>
-              <View style={styles.iconWrap}>
-                <Sparkles size={22} color="#FFF" />
+        {/* ── FORGE CARD ── */}
+        <Animated.View entering={FadeInDown.delay(120).duration(600)} style={styles.section}>
+          <PressableCard onPress={() => router.push("/forge")}>
+            <BlurView intensity={24} tint="dark" style={styles.card}>
+              {/* Subtle top line accent */}
+              <View style={styles.cardAccentForge} />
+
+              <View style={styles.cardHeader}>
+                <View style={[styles.iconWrap, styles.iconForge]}>
+                  <Sparkles size={18} color="#FFF" strokeWidth={1.8} />
+                </View>
+                <View style={styles.cardBadge}>
+                  <Text style={styles.cardBadgeText}>Forge</Text>
+                </View>
               </View>
 
-              <View style={{ flex: 1 }}>
-                <Text style={styles.cardTitle}>Perkart Forge</Text>
-                <Text style={styles.cardSub}>
-                  Upload ideas, analyze patents, and discover new innovation
-                  directions.
-                </Text>
+              <Text style={styles.cardTitle}>Perkart Forge</Text>
+              <Text style={styles.cardSub}>
+                Upload ideas, analyze patents, and discover new innovation directions worth pursuing.
+              </Text>
+
+              <View style={styles.cardFooter}>
+                <View style={styles.primaryBtn}>
+                  <Text style={styles.primaryBtnText}>Open Forge →</Text>
+                </View>
               </View>
-            </View>
+            </BlurView>
+          </PressableCard>
+        </Animated.View>
 
-            <Pressable
-              style={styles.primaryBtn}
-              onPress={() => router.push("/forge")}
-            >
-              <Text style={styles.btnText}>Open Forge</Text>
-            </Pressable>
-          </BlurView>
-        </View>
+        {/* ── PULSE CARD ── */}
+        <Animated.View entering={FadeInDown.delay(220).duration(600)} style={styles.section}>
+          <PressableCard onPress={() => router.push("/pulse")}>
+            <BlurView intensity={24} tint="dark" style={styles.card}>
+              <View style={styles.cardAccentPulse} />
 
-        {/* PULSE */}
-        <View style={styles.section}>
-          <BlurView intensity={40} tint="dark" style={styles.glassCard}>
-            <View style={styles.row}>
-              <View style={styles.iconWrap}>
-                <ShieldCheck size={22} color="#FFF" />
+              <View style={styles.cardHeader}>
+                <View style={[styles.iconWrap, styles.iconPulse]}>
+                  <ShieldCheck size={18} color="#FFF" strokeWidth={1.8} />
+                </View>
+                <View style={styles.cardBadge}>
+                  <Text style={styles.cardBadgeText}>Pulse</Text>
+                </View>
               </View>
 
-              <View style={{ flex: 1 }}>
-                <Text style={styles.cardTitle}>Perkart Pulse</Text>
-                <Text style={styles.cardSub}>
-                  Access global failure data and safety intelligence before
-                  moving forward.
-                </Text>
+              <Text style={styles.cardTitle}>Perkart Pulse</Text>
+              <Text style={styles.cardSub}>
+                Access global failure data and safety intelligence before moving forward.
+              </Text>
+
+              <View style={styles.cardFooter}>
+                <View style={styles.ghostBtn}>
+                  <Text style={styles.ghostBtnText}>Open Pulse →</Text>
+                </View>
               </View>
-            </View>
+            </BlurView>
+          </PressableCard>
+        </Animated.View>
 
-            <Pressable
-              style={styles.secondaryBtn}
-              onPress={() => router.push("/pulse")}
-            >
-              <Text style={styles.btnTextLight}>Open Pulse</Text>
-            </Pressable>
-          </BlurView>
-        </View>
-
-        {/* VALUE SECTION */}
-        <View style={styles.section}>
-          <Text style={styles.tagline}>
-            One platform. Two systems. Infinite safe innovation.
-          </Text>
-        </View>
+        {/* ── TAGLINE ── */}
+        <Animated.View entering={FadeIn.delay(400).duration(800)} style={styles.taglineWrap}>
+          <Text style={styles.taglineDivider}>— ✦ —</Text>
+          <Text style={styles.tagline}>One platform. Infinite safe innovation.</Text>
+        </Animated.View>
       </ScrollView>
 
-      {/* TUTORIAL MODAL */}
+      {/* ── TUTORIAL MODAL ── */}
       <Modal visible={showTutorial} transparent animationType="fade">
         <View style={styles.modalOverlay}>
-          <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
+          <BlurView intensity={80} tint="dark" style={StyleSheet.absoluteFill} />
 
-          <View style={styles.tutorialCard}>
-            <Text style={styles.tutorialTitle}>
-              {tutorialSteps[step].title}
+          <Animated.View
+            entering={FadeInUp.duration(400).springify()}
+            style={styles.tutorialCard}
+          >
+            {/* Icon */}
+            <View style={styles.tutorialIconWrap}>
+              <Text style={styles.tutorialIcon}>{tutorialSteps[step].icon}</Text>
+            </View>
+
+            {/* Step */}
+            <Text style={styles.tutorialStep}>
+              {step + 1} of {tutorialSteps.length}
             </Text>
 
-            <Text style={styles.tutorialText}>
-              {tutorialSteps[step].text}
-            </Text>
+            {/* Title */}
+            <Text style={styles.tutorialTitle}>{tutorialSteps[step].title}</Text>
 
+            {/* Body */}
+            <Text style={styles.tutorialText}>{tutorialSteps[step].text}</Text>
+
+            {/* Dots */}
+            <StepDots total={tutorialSteps.length} current={step} />
+
+            {/* CTA */}
             <Pressable style={styles.startBtn} onPress={nextStep}>
               <Text style={styles.startText}>
-                {step === tutorialSteps.length - 1 ? "Get Started" : "Next"}
+                {step === tutorialSteps.length - 1 ? "Get Started" : "Continue"}
               </Text>
             </Pressable>
-          </View>
+
+            {/* Skip */}
+            {step < tutorialSteps.length - 1 && (
+              <Pressable onPress={closeTutorial} style={{ marginTop: 16 }} hitSlop={12}>
+                <Text style={styles.skipText}>Skip</Text>
+              </Pressable>
+            )}
+          </Animated.View>
         </View>
       </Modal>
     </View>
   );
 }
 
+// ─── Styles ────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#000" },
+  container: {
+    flex: 1,
+    backgroundColor: "#080808",
+  },
 
+  // Ambient light at top center
+  ambientGlow: {
+    position: "absolute",
+    top: -80,
+    left: width / 2 - 160,
+    width: 320,
+    height: 320,
+    borderRadius: 160,
+    backgroundColor: "rgba(255,255,255,0.028)",
+  },
+
+  // ── Header
   header: {
     paddingHorizontal: 24,
     flexDirection: "row",
     justifyContent: "space-between",
+    alignItems: "center",
   },
 
+  infoBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.04)",
+  },
+
+  // ── Hero
   hero: {
-    paddingHorizontal: 24,
-    marginTop: 60,
-    marginBottom: 50,
+    paddingHorizontal: 26,
+    marginTop: 52,
+    marginBottom: 44,
+  },
+
+  eyebrow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    marginBottom: 18,
+  },
+
+  eyebrowDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "rgba(255,255,255,0.5)",
+  },
+
+  eyebrowText: {
+    fontSize: 12,
+    fontWeight: "500",
+    color: "rgba(255,255,255,0.4)",
+    letterSpacing: 1.4,
+    textTransform: "uppercase",
   },
 
   title: {
-    fontSize: 36,
+    fontSize: 40,
     fontWeight: "700",
-    color: "#FFF",
+    color: "#FFFFFF",
+    lineHeight: 48,
+    letterSpacing: -0.8,
   },
 
   subtitle: {
-    marginTop: 10,
-    fontSize: 16,
-    color: "#8E8E93",
-    lineHeight: 22,
+    marginTop: 14,
+    fontSize: 15,
+    color: "rgba(255,255,255,0.38)",
+    lineHeight: 23,
+    letterSpacing: 0.1,
+    maxWidth: "88%",
   },
 
+  // ── Cards
   section: {
-    paddingHorizontal: 24,
-    marginBottom: 40,
+    paddingHorizontal: 20,
+    marginBottom: 14,
   },
 
-  glassCard: {
-    borderRadius: 28,
-    padding: 26,
+  card: {
+    borderRadius: 22,
+    padding: 24,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.06)",
+    borderColor: "rgba(255,255,255,0.07)",
+    overflow: "hidden",
+    backgroundColor: "rgba(255,255,255,0.025)",
   },
 
-  row: {
+  cardAccentForge: {
+    position: "absolute",
+    top: 0,
+    left: 24,
+    right: 24,
+    height: 1,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    borderRadius: 1,
+  },
+
+  cardAccentPulse: {
+    position: "absolute",
+    top: 0,
+    left: 24,
+    right: 24,
+    height: 1,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    borderRadius: 1,
+  },
+
+  cardHeader: {
     flexDirection: "row",
-    gap: 18,
     alignItems: "center",
-    marginBottom: 24,
+    justifyContent: "space-between",
+    marginBottom: 18,
   },
 
   iconWrap: {
-    width: 50,
-    height: 50,
-    borderRadius: 16,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    width: 44,
+    height: 44,
+    borderRadius: 13,
     alignItems: "center",
     justifyContent: "center",
   },
 
+  iconForge: {
+    backgroundColor: "rgba(255,255,255,0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.12)",
+  },
+
+  iconPulse: {
+    backgroundColor: "rgba(255,255,255,0.06)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.07)",
+  },
+
+  cardBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.1)",
+    backgroundColor: "rgba(255,255,255,0.05)",
+  },
+
+  cardBadgeText: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: "rgba(255,255,255,0.4)",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+  },
+
   cardTitle: {
-    fontSize: 20,
+    fontSize: 21,
     fontWeight: "700",
-    color: "#FFF",
+    color: "#FFFFFF",
+    letterSpacing: -0.3,
+    marginBottom: 7,
   },
 
   cardSub: {
     fontSize: 14,
-    color: "#8E8E93",
-    marginTop: 4,
-    lineHeight: 20,
+    color: "rgba(255,255,255,0.4)",
+    lineHeight: 21,
+    letterSpacing: 0.1,
+  },
+
+  cardFooter: {
+    marginTop: 24,
   },
 
   primaryBtn: {
-    height: 50,
-    borderRadius: 16,
-    backgroundColor: "#FFF",
+    height: 48,
+    borderRadius: 13,
+    backgroundColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
   },
 
-  secondaryBtn: {
-    height: 50,
-    borderRadius: 16,
+  primaryBtnText: {
+    fontWeight: "700",
+    fontSize: 14,
+    color: "#080808",
+    letterSpacing: 0.2,
+  },
+
+  ghostBtn: {
+    height: 48,
+    borderRadius: 13,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.2)",
+    borderColor: "rgba(255,255,255,0.12)",
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.04)",
   },
 
-  btnText: {
-    fontWeight: "700",
-    fontSize: 15,
+  ghostBtnText: {
+    fontWeight: "600",
+    fontSize: 14,
+    color: "rgba(255,255,255,0.7)",
+    letterSpacing: 0.2,
   },
 
-  btnTextLight: {
-    fontWeight: "700",
-    fontSize: 15,
-    color: "#FFF",
+  // ── Tagline
+  taglineWrap: {
+    paddingHorizontal: 24,
+    marginTop: 20,
+    alignItems: "center",
+    gap: 10,
+  },
+
+  taglineDivider: {
+    fontSize: 12,
+    color: "rgba(255,255,255,0.15)",
+    letterSpacing: 4,
   },
 
   tagline: {
-    fontSize: 16,
-    color: "#8E8E93",
+    fontSize: 14,
+    color: "rgba(255,255,255,0.22)",
     textAlign: "center",
-    lineHeight: 24,
+    letterSpacing: 0.3,
+    lineHeight: 22,
   },
 
+  // ── Tutorial modal
   modalOverlay: {
     flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
+    justifyContent: "flex-end",
+    paddingBottom: 40,
+    paddingHorizontal: 16,
   },
 
   tutorialCard: {
-    width: "85%",
-    backgroundColor: "#111",
+    backgroundColor: "#111111",
     padding: 28,
-    borderRadius: 20,
+    paddingBottom: 24,
+    borderRadius: 28,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.09)",
+    alignItems: "center",
+  },
+
+  tutorialIconWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    backgroundColor: "rgba(255,255,255,0.06)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.1)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 18,
+  },
+
+  tutorialIcon: {
+    fontSize: 22,
+  },
+
+  tutorialStep: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: "rgba(255,255,255,0.25)",
+    letterSpacing: 1.4,
+    textTransform: "uppercase",
+    marginBottom: 10,
   },
 
   tutorialTitle: {
-    fontSize: 22,
+    fontSize: 26,
     fontWeight: "700",
-    color: "#FFF",
+    color: "#FFFFFF",
+    letterSpacing: -0.5,
+    textAlign: "center",
+    marginBottom: 12,
+    lineHeight: 32,
   },
 
   tutorialText: {
     fontSize: 15,
-    color: "#AAA",
-    marginVertical: 20,
-    lineHeight: 22,
+    color: "rgba(255,255,255,0.45)",
+    textAlign: "center",
+    lineHeight: 23,
+    marginBottom: 28,
+    maxWidth: "88%",
   },
 
   startBtn: {
-    backgroundColor: "#FFF",
-    padding: 14,
-    borderRadius: 12,
+    width: "100%",
+    height: 52,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
     alignItems: "center",
+    justifyContent: "center",
   },
 
   startText: {
     fontWeight: "700",
-    color: "#000",
+    fontSize: 15,
+    color: "#080808",
+    letterSpacing: 0.1,
+  },
+
+  skipText: {
+    fontSize: 14,
+    color: "rgba(255,255,255,0.25)",
+    fontWeight: "500",
+    letterSpacing: 0.2,
   },
 });
