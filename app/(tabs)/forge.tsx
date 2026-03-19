@@ -14,11 +14,12 @@ import {
   Modal,
   RefreshControl,
   ScrollView,
+  Alert,
 } from "react-native";
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import {
   ArrowUp,
   Sparkles,
@@ -52,13 +53,13 @@ const CLOUDINARY_URL = `https://api.cloudinary.com/v1_1/djhxoeytk/image/upload`;
 
 // ─── Prompt chips ─────────────────────────────────────────────────────────────
 const CHIPS = [
-  { label: "Improve a Patent",    icon: FlaskConical },
-  { label: "Safety Risk Check",   icon: ShieldCheck },
-  { label: "Find Prior Art",      icon: Lightbulb },
-  { label: "Competitive Edge",    icon: Zap },
+  { label: "Improve a Patent",  icon: FlaskConical },
+  { label: "Safety Risk Check", icon: ShieldCheck },
+  { label: "Find Prior Art",    icon: Lightbulb },
+  { label: "Competitive Edge",  icon: Zap },
 ];
 
-// ─── Step dots (shared with other screens) ───────────────────────────────────
+// ─── Step dots ────────────────────────────────────────────────────────────────
 function StepDots({ total, current }: { total: number; current: number }) {
   return (
     <View style={{ flexDirection: "row", gap: 6, justifyContent: "center", marginBottom: 26 }}>
@@ -81,6 +82,7 @@ function StepDots({ total, current }: { total: number; current: number }) {
 export default function Forge() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ query?: string; unified?: string }>();
 
   const [prompt, setPrompt]               = useState("");
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
@@ -89,6 +91,7 @@ export default function Forge() {
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [showTutorial, setShowTutorial]   = useState(false);
   const [step, setStep]                   = useState(0);
+  const [unifiedBanner, setUnifiedBanner] = useState(false);
 
   const tutorialSteps = [
     {
@@ -114,6 +117,21 @@ export default function Forge() {
       if (!visited) setShowTutorial(true);
     })();
   }, []);
+
+  // ── Handle unified search params from home screen ──────────────────────────
+  useEffect(() => {
+    if (params.query && params.query.trim().length > 0) {
+      setPrompt(params.query);
+      if (params.unified === "true") {
+        setUnifiedBanner(true);
+        // Auto-trigger forge after a short delay so UI is ready
+        const timer = setTimeout(() => {
+          handleForgeWithPrompt(params.query!);
+        }, 500);
+        return () => clearTimeout(timer);
+      }
+    }
+  }, [params.query, params.unified]);
 
   const nextStep = async () => {
     Haptics.selectionAsync();
@@ -165,6 +183,34 @@ export default function Forge() {
     return result.secure_url;
   };
 
+  // Handles forge with a given prompt string (for auto-trigger from unified search)
+  const handleForgeWithPrompt = async (queryPrompt: string) => {
+    if (!queryPrompt.trim()) return;
+    setIsGenerating(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    try {
+      const payload: any = { prompt: queryPrompt.trim() };
+      const response = await generateAnalyze(payload);
+      const conversationId = response?.conversation_id;
+      if (conversationId) {
+        await AsyncStorage.setItem("conversation_id", String(conversationId));
+        setPrompt("");
+        setUnifiedBanner(false);
+        router.push({
+          pathname: "/build-process",
+          params: {
+            conversation_id: String(conversationId),
+            unified: params.unified === "true" ? "true" : undefined,
+          },
+        });
+      }
+    } catch {
+      alert("Forge engine unavailable. Please check your connection.");
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
   const handleForge = async () => {
     if (!prompt.trim() && !selectedImage) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
@@ -183,13 +229,25 @@ export default function Forge() {
         await AsyncStorage.setItem("conversation_id", String(conversationId));
         setPrompt("");
         setSelectedImage(null);
+        setUnifiedBanner(false);
         router.push({
           pathname: "/build-process",
           params: { conversation_id: String(conversationId) },
         });
       }
-    } catch {
-      alert("Forge engine unavailable. Please check your connection.");
+    } catch (err: any) {
+      if (err?.response?.status === 429 || err?.status === 429) {
+        Alert.alert(
+          "Daily Limit Reached",
+          "You've used all 10 free searches today. Upgrade to Premium for unlimited access.",
+          [
+            { text: "Upgrade", onPress: () => router.push("/plans") },
+            { text: "OK" }
+          ]
+        );
+      } else {
+        Alert.alert("Error", "Forge engine unavailable. Please check your connection.");
+      }
     } finally {
       setIsGenerating(false);
     }
@@ -201,7 +259,6 @@ export default function Forge() {
     <View style={styles.container}>
       <StatusBar barStyle="light-content" />
 
-      {/* Ambient glow — warm white/yellow tint for Forge */}
       <View style={styles.ambientGlow} pointerEvents="none" />
 
       <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
@@ -230,6 +287,19 @@ export default function Forge() {
           }
           keyboardShouldPersistTaps="handled"
         >
+
+          {/* ── UNIFIED SEARCH BANNER ── */}
+          {unifiedBanner && (
+            <Animated.View entering={FadeIn.duration(400)} style={styles.unifiedBanner}>
+              <View style={styles.unifiedBannerDot} />
+              <Text style={styles.unifiedBannerText}>
+                Unified Search — running across Forge & Pulse
+              </Text>
+              <Pressable onPress={() => setUnifiedBanner(false)} hitSlop={12}>
+                <X size={14} color="rgba(255,255,255,0.3)" />
+              </Pressable>
+            </Animated.View>
+          )}
 
           {/* ── HERO ── */}
           <Animated.View entering={FadeInDown.duration(600)} style={styles.hero}>
@@ -323,7 +393,6 @@ export default function Forge() {
                         })
                       }
                     >
-                      {/* Index badge */}
                       <View style={styles.historyIndex}>
                         <Text style={styles.historyIndexText}>
                           {String(index + 1).padStart(2, "0")}
@@ -355,7 +424,6 @@ export default function Forge() {
           keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
           style={[styles.inputWrapper, { paddingBottom: insets.bottom + 16 }]}
         >
-          {/* Image preview bubble */}
           {selectedImage && (
             <Animated.View
               entering={SlideInDown.duration(300)}
@@ -378,7 +446,6 @@ export default function Forge() {
             </Animated.View>
           )}
 
-          {/* Input bar */}
           <BlurView
             intensity={50}
             tint="dark"
@@ -478,6 +545,36 @@ const styles = StyleSheet.create({
     height: width * 1.0,
     borderRadius: width * 0.5,
     backgroundColor: "rgba(251,191,36,0.018)",
+  },
+
+  // ── Unified Banner
+  unifiedBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginHorizontal: 20,
+    marginTop: 12,
+    marginBottom: 4,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,255,255,0.04)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+  },
+
+  unifiedBannerDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#FBBF24",
+  },
+
+  unifiedBannerText: {
+    flex: 1,
+    color: "rgba(255,255,255,0.4)",
+    fontSize: 12,
+    fontWeight: "500",
   },
 
   // ── Header
@@ -591,9 +688,7 @@ const styles = StyleSheet.create({
   },
 
   // ── Chips
-  chipsGrid: {
-    gap: 8,
-  },
+  chipsGrid: { gap: 8 },
 
   chip: {
     flexDirection: "row",
@@ -664,9 +759,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
 
-  historyInfo: {
-    flex: 1,
-  },
+  historyInfo: { flex: 1 },
 
   historyTitle: {
     color: "#FFFFFF",

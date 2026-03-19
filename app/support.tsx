@@ -105,12 +105,7 @@ export default function SupportScreen() {
               subtitle="support@perkart.in"
               onPress={() => Linking.openURL("mailto:support@perkart.in")}
             />
-            <ContactCard
-              icon={MessageCircle}
-              title="WhatsApp"
-              subtitle="Chat with us"
-              onPress={() => Linking.openURL("https://wa.me/919999999999")}
-            />
+            
           </View>
 
           {/* Quick Actions */}
@@ -161,21 +156,13 @@ export default function SupportScreen() {
           {/* Community / Social */}
           <Text style={[styles.sectionLabel, { marginTop: 28 }]}>COMMUNITY</Text>
           <View style={styles.socialRow}>
-            <SocialBtn
-              icon={Twitter}
-              label="Twitter"
-              onPress={() => Linking.openURL("https://twitter.com/perkart")}
-            />
+          
             <SocialBtn
               icon={Instagram}
               label="Instagram"
-              onPress={() => Linking.openURL("https://instagram.com/perkart")}
+              onPress={() => Linking.openURL("https://instagram.com/perkart_india")}
             />
-            <SocialBtn
-              icon={Linkedin}
-              label="LinkedIn"
-              onPress={() => Linking.openURL("https://linkedin.com/company/perkart")}
-            />
+            
           </View>
 
           <Text style={styles.footerText}>

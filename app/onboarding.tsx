@@ -1,24 +1,22 @@
+import * as Haptics from "expo-haptics";
+import { useRouter } from "expo-router";
 import React, { useRef, useState } from "react";
 import {
   Dimensions,
+  Image,
   Pressable,
   StatusBar,
   StyleSheet,
   Text,
   View,
-  Image,
 } from "react-native";
-import { useRouter } from "expo-router";
-import * as Haptics from "expo-haptics";
 import Animated, {
+  FadeIn,
   interpolate,
+  SharedValue,
   useAnimatedScrollHandler,
   useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-  SharedValue,
-  FadeInDown,
-  FadeIn,
+  useSharedValue
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -35,23 +33,23 @@ interface Step {
 const STEPS: Step[] = [
   {
     label: "01 — Capture",
-    title: "Turn reality",
-    titleAccent: "into data.",
-    desc: "Transform your physical world into structured, intelligent digital signals.",
+    title: "Turn Reality",
+    titleAccent: "Into Data.",
+    desc: "Perkart helps individuals and organisations build stronger ideas by learning from existing knowledge, discoveries, and innovations.",
     detail: "Scan · Digitize · Connect",
   },
   {
-    label: "02 — Analyze",
-    title: "Surface what",
-    titleAccent: "matters.",
-    desc: "Discover hidden risks and emerging opportunities in real-time.",
+    label: "02 — Analyse",
+    title: "A New Way to",
+    titleAccent: "Innovate.",
+    desc: "Perkart centralises past research, experiments, and outcomes into a searchable knowledge and risk database — see what has already been tried, failed, or succeeded.",
     detail: "Risk · Insight · Signal",
   },
   {
     label: "03 — Build",
-    title: "Innovate with",
-    titleAccent: "confidence.",
-    desc: "Move fast on ideas that are original, safe, and worth building.",
+    title: "Smarter Ideas,",
+    titleAccent: "Less Harm.",
+    desc: "By revealing past mistakes and proven successes, Perkart helps avoid costly repeated experiments while reducing unnecessary testing on animals and humans.",
     detail: "Forge · Pulse · Launch",
   },
 ];

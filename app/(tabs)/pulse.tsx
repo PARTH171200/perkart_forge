@@ -10,6 +10,8 @@ import {
   Dimensions,
   Modal,
   ActivityIndicator,
+  TextInput,
+  Alert,
 } from "react-native";
 import Animated, {
   FadeInDown,
@@ -33,6 +35,7 @@ import {
   RefreshCw,
   ArrowRight,
   Bot,
+  Search,
 } from "lucide-react-native";
 import { LucideIcon } from "lucide-react-native";
 import BurgerNav from "../../components/bottomnav";
@@ -84,12 +87,12 @@ interface Domain {
 
 // ─── Domain definitions ────────────────────────────────────────────────────────
 const DOMAINS: Domain[] = [
-  { name: "Bioscience",             sector: "Biopharma",              icon: Dna,     color: "#34D399" },
-  { name: "Automotive",             sector: "Automotive",             icon: Car,     color: "#60A5FA" },
-  { name: "Engineering",            sector: "Engineering",            icon: HardHat, color: "#FBBF24" },
-  { name: "Artificial Intelligence",sector: "Artificial Intelligence",icon: Bot,     color: "#F87171" },
-  { name: "Aviation",               sector: "Aviation",               icon: Plane,   color: "#22D3EE" },
-  { name: "Manufacturing",          sector: "Manufacturing",          icon: Factory, color: "#A78BFA" },
+  { name: "Bioscience",              sector: "Biopharma",               icon: Dna,     color: "#34D399" },
+  { name: "Automotive",              sector: "Automotive",              icon: Car,     color: "#60A5FA" },
+  { name: "Engineering",             sector: "Engineering",             icon: HardHat, color: "#FBBF24" },
+  { name: "Artificial Intelligence", sector: "Artificial Intelligence", icon: Bot,     color: "#F87171" },
+  { name: "Aviation",                sector: "Aviation",                icon: Plane,   color: "#22D3EE" },
+  { name: "Manufacturing",           sector: "Manufacturing",           icon: Factory, color: "#A78BFA" },
 ];
 
 // ─── API helpers ───────────────────────────────────────────────────────────────
@@ -139,7 +142,6 @@ const NewsItem: React.FC<NewsItemProps> = ({ item, index, accentColor, onPress, 
       onPress={() => onPress(item)}
       disabled={isLoading}
     >
-      {/* Left accent bar */}
       <View style={[styles.newsAccent, { backgroundColor: accentColor }]} />
 
       <View style={{ flex: 1 }}>
@@ -336,6 +338,11 @@ export default function Pulse(): React.ReactElement {
   const [showTutorial, setShowTutorial] = useState<boolean>(false);
   const [step, setStep]                 = useState<number>(0);
   const [activeDomain, setActiveDomain] = useState<Domain>(DOMAINS[0]);
+  const [pulseSearch, setPulseSearch]     = useState<string>("");
+const [searchResults, setSearchResults] = useState<NewsArticle[]>([]);
+const [searchLoading, setSearchLoading] = useState<boolean>(false);
+const [searchActive, setSearchActive]   = useState<boolean>(false);
+const router = useRouter();
 
   useEffect(() => {
     (async () => {
@@ -376,11 +383,40 @@ export default function Pulse(): React.ReactElement {
     await AsyncStorage.setItem("pulse_first", "true");
   };
 
+  const handlePulseSearch = async () => {
+  if (!pulseSearch.trim()) return;
+  setSearchLoading(true);
+  setSearchActive(true);
+  try {
+    const response = await axios.get<NewsResponse>(`${BASE_URL}/news`, {
+      params: { search: pulseSearch.trim(), limit: 20 },
+      timeout: 30000,
+    });
+    if (response.data.success) {
+      setSearchResults(response.data.news ?? []);
+    } else {
+      Alert.alert("Search Error", response.data.error ?? "No results found.");
+      setSearchResults([]);
+    }
+  } catch (err: unknown) {
+    const axiosErr = err as AxiosError<{ error?: string }>;
+    Alert.alert("Search Error", axiosErr.response?.data?.error ?? "Failed to search.");
+    setSearchResults([]);
+  } finally {
+    setSearchLoading(false);
+  }
+};
+
+const clearSearch = () => {
+  setPulseSearch("");
+  setSearchResults([]);
+  setSearchActive(false);
+};
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" />
 
-      {/* Ambient glow — green tint for Pulse */}
       <View style={styles.ambientGlow} pointerEvents="none" />
 
       <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
@@ -402,6 +438,92 @@ export default function Pulse(): React.ReactElement {
           contentContainerStyle={{ paddingBottom: 110 }}
         >
 
+          {/* ── PULSE SEARCH ── */}
+<Animated.View entering={FadeInDown.delay(300).duration(500)} style={styles.section}>
+  <View style={styles.searchDivider}>
+    <View style={styles.searchDividerLine} />
+    <Text style={styles.searchDividerText}>Pulse Search</Text>
+    <View style={styles.searchDividerLine} />
+  </View>
+
+  <Text style={styles.searchHint}>
+    Search past research, experiments, risks, and outcomes.
+  </Text>
+
+  <View style={styles.searchBar}>
+    <Search size={16} color="rgba(52,211,153,0.5)" />
+    <TextInput
+      style={styles.searchInput}
+      placeholder="Search Pulse intelligence..."
+      placeholderTextColor="rgba(255,255,255,0.2)"
+      value={pulseSearch}
+      onChangeText={(text) => {
+        setPulseSearch(text);
+        if (text === "") clearSearch();
+      }}
+      onSubmitEditing={handlePulseSearch}
+      returnKeyType="search"
+    />
+    {pulseSearch.length > 0 && (
+      <Pressable onPress={searchActive ? clearSearch : handlePulseSearch} style={styles.searchBtn}>
+        <Text style={styles.searchBtnText}>{searchActive ? "✕" : "→"}</Text>
+      </Pressable>
+    )}
+  </View>
+
+  {/* Search Results */}
+  {searchLoading && (
+    <View style={{ paddingVertical: 20, alignItems: "center" }}>
+      <ActivityIndicator color="#34D399" />
+      <Text style={[styles.feedHint, { marginTop: 8 }]}>Searching Pulse…</Text>
+    </View>
+  )}
+
+  {searchActive && !searchLoading && searchResults.length === 0 && (
+    <View style={{ paddingVertical: 20, alignItems: "center" }}>
+      <Text style={styles.feedHint}>No results found for "{pulseSearch}"</Text>
+    </View>
+  )}
+
+  {searchActive && !searchLoading && searchResults.length > 0 && (
+    <View style={{ marginTop: 16 }}>
+      <Text style={[styles.sectionLabel, { marginBottom: 12 }]}>
+        {searchResults.length} RESULTS
+      </Text>
+      {searchResults.map((item, i) => (
+        <NewsItem
+          key={String(item.id)}
+          item={item}
+          index={i}
+          accentColor="#34D399"
+          onPress={async (article) => {
+            try {
+              const userId =
+                (await AsyncStorage.getItem("user_id")) ??
+                (await AsyncStorage.getItem("userId")) ??
+                (await AsyncStorage.getItem("id"));
+              if (!userId) return;
+              const session = await startNewsSession(userId, article.id);
+              if (session.success) {
+                const params = new URLSearchParams({
+                  conversation_id: String(session.conversation_id),
+                  title: session.title ?? article.title,
+                  summary: session.summary ?? "",
+                  news_id: String(article.id),
+                  accent_color: "#34D399",
+                }).toString();
+                (router as any).push(`/news-chat?${params}`);
+              }
+            } catch {}
+          }}
+          isLoading={false}
+        />
+      ))}
+    </View>
+  )}
+</Animated.View>
+
+
           {/* ── HERO ── */}
           <Animated.View entering={FadeInDown.duration(600)} style={styles.hero}>
             <View style={styles.eyebrow}>
@@ -409,7 +531,7 @@ export default function Pulse(): React.ReactElement {
               <Text style={styles.eyebrowText}>Safety Intelligence</Text>
             </View>
 
-            <Text style={styles.heroTitle}>Stop repeating{"\n"}the past.</Text>
+            <Text style={styles.heroTitle}>Learn From{"\n"}The Past.</Text>
 
             <Text style={styles.heroSubtitle}>
               Global failure data, structured and searchable — so your next idea starts where others left off.
@@ -507,6 +629,7 @@ export default function Pulse(): React.ReactElement {
             <NewsFeed key={activeDomain.sector} domain={activeDomain} />
           </View>
 
+          
         </ScrollView>
       </SafeAreaView>
 
@@ -564,7 +687,6 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(52,211,153,0.025)",
   },
 
-  // ── Header
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -584,7 +706,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
 
-  // ── Hero
   hero: {
     paddingHorizontal: 26,
     marginTop: 44,
@@ -629,7 +750,6 @@ const styles = StyleSheet.create({
     maxWidth: "90%",
   },
 
-  // ── Section
   section: {
     paddingHorizontal: 20,
     marginBottom: 30,
@@ -656,7 +776,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
   },
 
-  // ── Status Card
   statusCard: {
     flexDirection: "row",
     alignItems: "center",
@@ -708,7 +827,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#34D399",
   },
 
-  // ── About card
   aboutCard: {
     padding: 18,
     borderRadius: 18,
@@ -729,7 +847,6 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 
-  // ── Domain Grid
   domainGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -764,7 +881,6 @@ const styles = StyleSheet.create({
     letterSpacing: -0.1,
   },
 
-  // ── Feed Header
   feedHeader: { marginBottom: 0 },
 
   liveTag: {
@@ -788,7 +904,6 @@ const styles = StyleSheet.create({
     letterSpacing: 1.2,
   },
 
-  // ── News Items
   newsItem: {
     flexDirection: "row",
     alignItems: "center",
@@ -862,7 +977,6 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
 
-  // ── Feed states
   feedCenter: {
     alignItems: "center",
     paddingVertical: 36,
@@ -937,6 +1051,68 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
 
+  // ── Pulse Search
+  searchDivider: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginBottom: 10,
+  },
+
+  searchDividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: "rgba(255,255,255,0.06)",
+  },
+
+  searchDividerText: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: "rgba(255,255,255,0.25)",
+    letterSpacing: 1.2,
+    textTransform: "uppercase",
+  },
+
+  searchHint: {
+    fontSize: 13,
+    color: "rgba(255,255,255,0.3)",
+    marginBottom: 12,
+    lineHeight: 19,
+  },
+
+  searchBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    height: 52,
+    borderRadius: 16,
+    backgroundColor: "rgba(52,211,153,0.04)",
+    borderWidth: 1,
+    borderColor: "rgba(52,211,153,0.12)",
+    paddingHorizontal: 16,
+    gap: 10,
+  },
+
+  searchInput: {
+    flex: 1,
+    color: "#FFF",
+    fontSize: 15,
+  },
+
+  searchBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: "#34D399",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  searchBtnText: {
+    color: "#000",
+    fontSize: 16,
+    fontWeight: "700",
+  },
+
   // ── Tutorial Modal
   modalOverlay: {
     flex: 1,
@@ -967,9 +1143,7 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
 
-  modalIcon: {
-    fontSize: 22,
-  },
+  modalIcon: { fontSize: 22 },
 
   modalStep: {
     fontSize: 11,

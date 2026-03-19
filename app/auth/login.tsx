@@ -3,7 +3,7 @@ import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { ArrowRight, Eye, EyeOff, Lock, Mail } from "lucide-react-native";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -20,6 +20,7 @@ import {
   View,
 } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import * as api from "../services/api";
 
@@ -32,8 +33,33 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [keepLoggedIn, setKeepLoggedIn] = useState(false);
+  const [saveLoginInfo, setSaveLoginInfo] = useState(false);
 
-  /* ================= SAFE LOGIN ================= */
+  // Load saved login info on mount
+  useEffect(() => {
+    loadSavedInfo();
+  }, []);
+
+  const loadSavedInfo = async () => {
+    try {
+      const savedEmail = await AsyncStorage.getItem("saved_email");
+      const savedPassword = await AsyncStorage.getItem("saved_password");
+      const savedKeepLoggedIn = await AsyncStorage.getItem("keep_logged_in");
+      const savedSaveInfo = await AsyncStorage.getItem("save_login_info");
+
+      if (savedSaveInfo === "true" && savedEmail && savedPassword) {
+        setEmail(savedEmail);
+        setPassword(savedPassword);
+        setSaveLoginInfo(true);
+      }
+      if (savedKeepLoggedIn === "true") {
+        setKeepLoggedIn(true);
+      }
+    } catch (err) {
+      console.log("Error loading saved info:", err);
+    }
+  };
 
   const handleLogin = async () => {
     if (!email || !password) {
@@ -47,16 +73,27 @@ export default function Login() {
     try {
       const res = await api.login(email, password);
 
-      // 🔴 CRITICAL FIX — ensure token exists
       if (!res) {
         throw new Error("Invalid server response");
       }
+
+      // Save preferences
+      if (saveLoginInfo) {
+        await AsyncStorage.setItem("saved_email", email);
+        await AsyncStorage.setItem("saved_password", password);
+        await AsyncStorage.setItem("save_login_info", "true");
+      } else {
+        await AsyncStorage.removeItem("saved_email");
+        await AsyncStorage.removeItem("saved_password");
+        await AsyncStorage.setItem("save_login_info", "false");
+      }
+
+      await AsyncStorage.setItem("keep_logged_in", keepLoggedIn ? "true" : "false");
 
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.replace("/home");
     } catch (err: any) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-
       Alert.alert(
         "Login Failed",
         err?.message || "Invalid credentials or server error"
@@ -66,24 +103,28 @@ export default function Login() {
     }
   };
 
-  /* ================= UI ================= */
-
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" />
-
-      {/* Ambient glow */}
       <View style={styles.glow} />
 
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={{ flex: 1 }}
       >
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-
+        <ScrollView
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+        >
           {/* Logo */}
-          <Animated.View entering={FadeInDown.duration(800)} style={styles.logoWrap}>
-            <Image source={require("../../assets/images/logo.png")} style={styles.logo} />
+          <Animated.View
+            entering={FadeInDown.duration(800)}
+            style={styles.logoWrap}
+          >
+            <Image
+              source={require("../../assets/images/logo.png")}
+              style={styles.logo}
+            />
           </Animated.View>
 
           {/* Title */}
@@ -94,9 +135,20 @@ export default function Login() {
 
           {/* Card */}
           <Animated.View entering={FadeInDown.delay(300)} style={styles.card}>
-            <BlurView intensity={40} tint="dark" style={StyleSheet.absoluteFill} />
+            <BlurView
+              intensity={40}
+              tint="dark"
+              style={StyleSheet.absoluteFill}
+            />
 
-            <Input icon={<Mail size={18} color="#777" />} placeholder="Email Address" value={email} onChangeText={setEmail} />
+            <Input
+              icon={<Mail size={18} color="#777" />}
+              placeholder="Email Address"
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+            />
 
             <Input
               icon={<Lock size={18} color="#777" />}
@@ -106,13 +158,38 @@ export default function Login() {
               secureTextEntry={!showPassword}
               rightIcon={
                 <Pressable onPress={() => setShowPassword(!showPassword)}>
-                  {showPassword ? <EyeOff size={18} color="#FFF" /> : <Eye size={18} color="#777" />}
+                  {showPassword ? (
+                    <EyeOff size={18} color="#FFF" />
+                  ) : (
+                    <Eye size={18} color="#777" />
+                  )}
                 </Pressable>
               }
             />
 
-            <Pressable onPress={handleLogin} style={styles.button} disabled={isLoading}>
-              <LinearGradient colors={["#FFF", "#DDD"]} style={styles.buttonGradient}>
+            {/* Toggles */}
+            <View style={styles.togglesContainer}>
+              <Toggle
+                label="Keep Me Logged In"
+                value={keepLoggedIn}
+                onToggle={() => setKeepLoggedIn(!keepLoggedIn)}
+              />
+              <Toggle
+                label="Save My Login Info"
+                value={saveLoginInfo}
+                onToggle={() => setSaveLoginInfo(!saveLoginInfo)}
+              />
+            </View>
+
+            <Pressable
+              onPress={handleLogin}
+              style={styles.button}
+              disabled={isLoading}
+            >
+              <LinearGradient
+                colors={["#FFF", "#DDD"]}
+                style={styles.buttonGradient}
+              >
                 {isLoading ? (
                   <ActivityIndicator color="#000" />
                 ) : (
@@ -128,28 +205,48 @@ export default function Login() {
           {/* Footer */}
           <Pressable onPress={() => router.push("/auth/signup")}>
             <Text style={styles.footerText}>
-              Don’t have an account? <Text style={{ color: "#FFF" }}>Sign up</Text>
+              Don't have an account?{" "}
+              <Text style={{ color: "#FFF" }}>Sign up</Text>
             </Text>
           </Pressable>
-
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
   );
 }
 
-/* ---------- Input Component ---------- */
+/* ---------- Toggle Component ---------- */
+const Toggle = ({
+  label,
+  value,
+  onToggle,
+}: {
+  label: string;
+  value: boolean;
+  onToggle: () => void;
+}) => (
+  <Pressable style={styles.toggleRow} onPress={onToggle}>
+    <View style={[styles.checkbox, value && styles.checkboxActive]}>
+      {value && <Text style={styles.checkmark}>✓</Text>}
+    </View>
+    <Text style={styles.toggleLabel}>{label}</Text>
+  </Pressable>
+);
 
+/* ---------- Input Component ---------- */
 const Input = ({ icon, rightIcon, ...props }: any) => (
   <View style={styles.input}>
     {icon}
-    <TextInput {...props} style={styles.inputText} placeholderTextColor="#555" />
+    <TextInput
+      {...props}
+      style={styles.inputText}
+      placeholderTextColor="#555"
+    />
     {rightIcon}
   </View>
 );
 
 /* ---------- Styles ---------- */
-
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000" },
 
@@ -192,8 +289,54 @@ const styles = StyleSheet.create({
 
   inputText: { flex: 1, marginLeft: 10, color: "#FFF", fontSize: 16 },
 
+  togglesContainer: {
+    gap: 12,
+    marginBottom: 20,
+    marginTop: 4,
+  },
+
+  toggleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+
+  checkbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: "rgba(255,255,255,0.2)",
+    backgroundColor: "rgba(255,255,255,0.03)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  checkboxActive: {
+    backgroundColor: "#FFF",
+    borderColor: "#FFF",
+  },
+
+  checkmark: {
+    fontSize: 12,
+    color: "#000",
+    fontWeight: "700",
+  },
+
+  toggleLabel: {
+    color: "rgba(255,255,255,0.5)",
+    fontSize: 14,
+    fontWeight: "500",
+  },
+
   button: { height: 56, borderRadius: 16, overflow: "hidden", marginTop: 10 },
-  buttonGradient: { flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 8 },
+  buttonGradient: {
+    flex: 1,
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 8,
+  },
   buttonText: { color: "#000", fontWeight: "700", fontSize: 16 },
 
   footerText: { textAlign: "center", color: "#777", fontSize: 14 },

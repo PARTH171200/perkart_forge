@@ -22,7 +22,7 @@ import axios, { AxiosError } from "axios";
 const { width } = Dimensions.get("window");
 
 // ─── Config ────────────────────────────────────────────────────────────────────
-const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://192.168.1.5:8000/api/ai";
+const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://api.perkart.in/api/ai";
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 type MessageRole = "user" | "assistant";

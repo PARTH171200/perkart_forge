@@ -1,6 +1,6 @@
 import { BlurView } from "expo-blur";
 import { useRouter } from "expo-router";
-import { Sparkles, ShieldCheck, Info } from "lucide-react-native";
+import { Sparkles, ShieldCheck, Info, Search } from "lucide-react-native";
 import React, { useEffect, useState, useRef } from "react";
 import {
   Pressable,
@@ -11,17 +11,15 @@ import {
   View,
   Modal,
   Dimensions,
-  Animated as RNAnimated,
+  TextInput,
 } from "react-native";
 import Animated, {
   FadeIn,
   FadeInDown,
   FadeInUp,
   withSpring,
-  withTiming,
   useSharedValue,
   useAnimatedStyle,
-  interpolate,
   Easing,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -81,6 +79,7 @@ export default function Home() {
 
   const [showTutorial, setShowTutorial] = useState(false);
   const [step, setStep] = useState(0);
+  const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
     (async () => {
@@ -118,6 +117,15 @@ export default function Home() {
     else closeTutorial();
   };
 
+  const handleUnifiedSearch = () => {
+    if (!searchQuery.trim()) return;
+    // Navigate with query — both Forge and Pulse will handle it
+    router.push({
+      pathname: "/forge",
+      params: { query: searchQuery, unified: "true" },
+    });
+  };
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" />
@@ -141,25 +149,62 @@ export default function Home() {
         contentContainerStyle={{ paddingBottom: 140 }}
         showsVerticalScrollIndicator={false}
       >
+
+        {/* ── UNIFIED SEARCH ── */}
+        <Animated.View entering={FadeInDown.delay(320).duration(600)} style={styles.section}>
+          <View style={styles.searchDivider}>
+            <View style={styles.searchDividerLine} />
+            <Text style={styles.searchDividerText}>Unified Search</Text>
+            <View style={styles.searchDividerLine} />
+          </View>
+
+          <Text style={styles.searchHint}>
+            Combine Forge & Pulse for a unified innovation workflow.
+          </Text>
+
+          <View style={styles.searchBar}>
+            <Search size={16} color="rgba(255,255,255,0.3)" />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search across Forge and Pulse..."
+              placeholderTextColor="rgba(255,255,255,0.25)"
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              onSubmitEditing={handleUnifiedSearch}
+              returnKeyType="search"
+            />
+            {searchQuery.length > 0 && (
+              <Pressable onPress={handleUnifiedSearch} style={styles.searchBtn}>
+                <Text style={styles.searchBtnText}>→</Text>
+              </Pressable>
+            )}
+          </View>
+        </Animated.View>
+
+        
         {/* ── HERO ── */}
-        <Animated.View entering={FadeInDown.duration(600).easing(Easing.out(Easing.cubic))} style={styles.hero}>
+        <Animated.View
+          entering={FadeInDown.duration(600).easing(Easing.out(Easing.cubic))}
+          style={styles.hero}
+        >
           <View style={styles.eyebrow}>
             <View style={styles.eyebrowDot} />
             <Text style={styles.eyebrowText}>Innovation Platform</Text>
           </View>
 
-          <Text style={styles.title}>Build smarter.{"\n"}Ship safer.</Text>
+          <Text style={styles.title}>Build Smarter{"\n"}Innovate Responsibly.</Text>
 
           <Text style={styles.subtitle}>
-            Two systems. One goal — ideas that are original, safe, and worth building.
+            Two systems. One goal.{"\n"}Ideas that are original, safe, and worth building.
           </Text>
         </Animated.View>
+
+        
 
         {/* ── FORGE CARD ── */}
         <Animated.View entering={FadeInDown.delay(120).duration(600)} style={styles.section}>
           <PressableCard onPress={() => router.push("/forge")}>
             <BlurView intensity={24} tint="dark" style={styles.card}>
-              {/* Subtle top line accent */}
               <View style={styles.cardAccentForge} />
 
               <View style={styles.cardHeader}>
@@ -214,8 +259,13 @@ export default function Home() {
           </PressableCard>
         </Animated.View>
 
+        
+
         {/* ── TAGLINE ── */}
-        <Animated.View entering={FadeIn.delay(400).duration(800)} style={styles.taglineWrap}>
+        <Animated.View
+          entering={FadeIn.delay(400).duration(800)}
+          style={styles.taglineWrap}
+        >
           <Text style={styles.taglineDivider}>— ✦ —</Text>
           <Text style={styles.tagline}>One platform. Infinite safe innovation.</Text>
         </Animated.View>
@@ -230,33 +280,25 @@ export default function Home() {
             entering={FadeInUp.duration(400).springify()}
             style={styles.tutorialCard}
           >
-            {/* Icon */}
             <View style={styles.tutorialIconWrap}>
               <Text style={styles.tutorialIcon}>{tutorialSteps[step].icon}</Text>
             </View>
 
-            {/* Step */}
             <Text style={styles.tutorialStep}>
               {step + 1} of {tutorialSteps.length}
             </Text>
 
-            {/* Title */}
             <Text style={styles.tutorialTitle}>{tutorialSteps[step].title}</Text>
-
-            {/* Body */}
             <Text style={styles.tutorialText}>{tutorialSteps[step].text}</Text>
 
-            {/* Dots */}
             <StepDots total={tutorialSteps.length} current={step} />
 
-            {/* CTA */}
             <Pressable style={styles.startBtn} onPress={nextStep}>
               <Text style={styles.startText}>
                 {step === tutorialSteps.length - 1 ? "Get Started" : "Continue"}
               </Text>
             </Pressable>
 
-            {/* Skip */}
             {step < tutorialSteps.length - 1 && (
               <Pressable onPress={closeTutorial} style={{ marginTop: 16 }} hitSlop={12}>
                 <Text style={styles.skipText}>Skip</Text>
@@ -276,7 +318,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#080808",
   },
 
-  // Ambient light at top center
   ambientGlow: {
     position: "absolute",
     top: -80,
@@ -287,7 +328,6 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.028)",
   },
 
-  // ── Header
   header: {
     paddingHorizontal: 24,
     flexDirection: "row",
@@ -306,7 +346,6 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.04)",
   },
 
-  // ── Hero
   hero: {
     paddingHorizontal: 26,
     marginTop: 52,
@@ -352,7 +391,6 @@ const styles = StyleSheet.create({
     maxWidth: "88%",
   },
 
-  // ── Cards
   section: {
     paddingHorizontal: 20,
     marginBottom: 14,
@@ -482,6 +520,70 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
 
+  // ── Unified Search
+  searchDivider: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginBottom: 10,
+    marginTop: 8,
+  },
+
+  searchDividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: "rgba(255,255,255,0.06)",
+  },
+
+  searchDividerText: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: "rgba(255,255,255,0.25)",
+    letterSpacing: 1.2,
+    textTransform: "uppercase",
+  },
+
+  searchHint: {
+    fontSize: 13,
+    color: "rgba(255,255,255,0.3)",
+    marginBottom: 12,
+    lineHeight: 19,
+  },
+
+  searchBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    height: 52,
+    borderRadius: 16,
+    backgroundColor: "rgba(255,255,255,0.04)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+    paddingHorizontal: 16,
+    gap: 10,
+  },
+
+  searchInput: {
+    flex: 1,
+    color: "#FFF",
+    fontSize: 15,
+    fontWeight: "400",
+  },
+
+  searchBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: "#FFF",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  searchBtnText: {
+    color: "#000",
+    fontSize: 16,
+    fontWeight: "700",
+  },
+
   // ── Tagline
   taglineWrap: {
     paddingHorizontal: 24,
@@ -534,9 +636,7 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
 
-  tutorialIcon: {
-    fontSize: 22,
-  },
+  tutorialIcon: { fontSize: 22 },
 
   tutorialStep: {
     fontSize: 11,
