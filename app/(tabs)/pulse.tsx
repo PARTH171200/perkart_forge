@@ -101,6 +101,7 @@ const fetchNews = async (
   page: number = 1,
   limit: number = NEWS_LIMIT
 ): Promise<NewsResponse> => {
+  
   const response = await axios.get<NewsResponse>(`${BASE_URL}/news`, {
     params: { sector, page, limit },
     timeout: 30000,
@@ -112,10 +113,15 @@ const startNewsSession = async (
   user_id: string,
   news_id: number
 ): Promise<StartSessionResponse> => {
+  const token = await AsyncStorage.getItem("token");  // ← this line must be present
+
   const response = await axios.post<StartSessionResponse>(
     `${BASE_URL}/start-news-session`,
     { user_id, news_id },
-    { timeout: 30000 }
+    {
+      timeout: 30000,
+      headers: { Authorization: `Bearer ${token}` },
+    }
   );
   return response.data;
 };

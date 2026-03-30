@@ -1,48 +1,48 @@
-import React, { useState, useEffect, useCallback } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useFocusEffect } from "@react-navigation/native";
+import { BlurView } from "expo-blur";
+import * as Haptics from "expo-haptics";
+import * as ImagePicker from "expo-image-picker";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import {
+  ArrowUp,
+  ChevronRight,
+  FlaskConical,
+  History,
+  Info,
+  Lightbulb,
+  Plus,
+  ShieldCheck,
+  Sparkles,
+  X,
+  Zap,
+} from "lucide-react-native";
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
   Dimensions,
+  Image,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
   Pressable,
+  RefreshControl,
+  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
   TextInput,
   View,
-  KeyboardAvoidingView,
-  Platform,
-  Image,
-  ActivityIndicator,
-  Modal,
-  RefreshControl,
-  ScrollView,
-  Alert,
 } from "react-native";
-import { BlurView } from "expo-blur";
-import * as Haptics from "expo-haptics";
-import * as ImagePicker from "expo-image-picker";
-import { useRouter, useLocalSearchParams } from "expo-router";
-import {
-  ArrowUp,
-  Sparkles,
-  X,
-  Info,
-  Plus,
-  History,
-  ChevronRight,
-  FlaskConical,
-  Lightbulb,
-  ShieldCheck,
-  Zap,
-} from "lucide-react-native";
 import Animated, {
-  FadeInDown,
   FadeIn,
-  SlideInDown,
-  FadeOut,
+  FadeInDown,
   FadeInUp,
+  FadeOut,
+  SlideInDown,
 } from "react-native-reanimated";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useFocusEffect } from "@react-navigation/native";
 
 import BurgerNav from "../../components/bottomnav";
 import { generateAnalyze, getUserConversations } from "../services/api";

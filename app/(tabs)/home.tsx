@@ -1,7 +1,10 @@
 import { BlurView } from "expo-blur";
 import { useRouter } from "expo-router";
-import { Sparkles, ShieldCheck, Info, Search } from "lucide-react-native";
-import React, { useEffect, useState, useRef } from "react";
+import { Sparkles, ShieldCheck, Info, Search, Check } from "lucide-react-native";
+import React, { useEffect, useState } from "react";
+
+import { useFocusEffect } from "@react-navigation/native";
+import { useCallback } from "react";
 import {
   Pressable,
   ScrollView,
@@ -80,13 +83,32 @@ export default function Home() {
   const [showTutorial, setShowTutorial] = useState(false);
   const [step, setStep] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
+  const [showConsent, setShowConsent] = useState(false);
+  const [agreed, setAgreed] = useState(false);
 
   useEffect(() => {
-    (async () => {
-      const visited = await AsyncStorage.getItem("perk_first_visit");
-      if (!visited) setShowTutorial(true);
-    })();
-  }, []);
+  (async () => {
+    const consented = await AsyncStorage.getItem("perk_consented");
+    if (!consented) {
+      setShowConsent(true);
+      return;
+    }
+    const visited = await AsyncStorage.getItem("perk_first_visit");
+    if (!visited) setShowTutorial(true);
+  })();
+}, []);
+
+useFocusEffect(
+  useCallback(() => {
+    const check = async () => {
+      const consented = await AsyncStorage.getItem("perk_consented");
+      if (!consented) {
+        setShowConsent(true);
+      }
+    };
+    check();
+  }, [])
+);
 
   const closeTutorial = async () => {
     setShowTutorial(false);
@@ -119,18 +141,30 @@ export default function Home() {
 
   const handleUnifiedSearch = () => {
     if (!searchQuery.trim()) return;
-    // Navigate with query — both Forge and Pulse will handle it
     router.push({
       pathname: "/forge",
       params: { query: searchQuery, unified: "true" },
     });
   };
 
+  const handleConsent = async () => {
+    if (!agreed) return;
+    await AsyncStorage.setItem("perk_consented", "true");
+    setShowConsent(false);
+    const visited = await AsyncStorage.getItem("perk_first_visit");
+    if (!visited) setShowTutorial(true);
+  };
+
+  // Hide modal before navigating so no blur overlay on legal pages
+  const openLegal = (path: string) => {
+  setShowConsent(false);
+  router.push(path as any);
+};
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" />
 
-      {/* Ambient top glow */}
       <View style={styles.ambientGlow} pointerEvents="none" />
 
       {/* ── HEADER ── */}
@@ -149,7 +183,6 @@ export default function Home() {
         contentContainerStyle={{ paddingBottom: 140 }}
         showsVerticalScrollIndicator={false}
       >
-
         {/* ── UNIFIED SEARCH ── */}
         <Animated.View entering={FadeInDown.delay(320).duration(600)} style={styles.section}>
           <View style={styles.searchDivider}>
@@ -181,7 +214,6 @@ export default function Home() {
           </View>
         </Animated.View>
 
-        
         {/* ── HERO ── */}
         <Animated.View
           entering={FadeInDown.duration(600).easing(Easing.out(Easing.cubic))}
@@ -199,14 +231,11 @@ export default function Home() {
           </Text>
         </Animated.View>
 
-        
-
         {/* ── FORGE CARD ── */}
         <Animated.View entering={FadeInDown.delay(120).duration(600)} style={styles.section}>
           <PressableCard onPress={() => router.push("/forge")}>
             <BlurView intensity={24} tint="dark" style={styles.card}>
               <View style={styles.cardAccentForge} />
-
               <View style={styles.cardHeader}>
                 <View style={[styles.iconWrap, styles.iconForge]}>
                   <Sparkles size={18} color="#FFF" strokeWidth={1.8} />
@@ -215,12 +244,10 @@ export default function Home() {
                   <Text style={styles.cardBadgeText}>Forge</Text>
                 </View>
               </View>
-
               <Text style={styles.cardTitle}>Perkart Forge</Text>
               <Text style={styles.cardSub}>
                 Upload ideas, analyze patents, and discover new innovation directions worth pursuing.
               </Text>
-
               <View style={styles.cardFooter}>
                 <View style={styles.primaryBtn}>
                   <Text style={styles.primaryBtnText}>Open Forge →</Text>
@@ -235,7 +262,6 @@ export default function Home() {
           <PressableCard onPress={() => router.push("/pulse")}>
             <BlurView intensity={24} tint="dark" style={styles.card}>
               <View style={styles.cardAccentPulse} />
-
               <View style={styles.cardHeader}>
                 <View style={[styles.iconWrap, styles.iconPulse]}>
                   <ShieldCheck size={18} color="#FFF" strokeWidth={1.8} />
@@ -244,12 +270,10 @@ export default function Home() {
                   <Text style={styles.cardBadgeText}>Pulse</Text>
                 </View>
               </View>
-
               <Text style={styles.cardTitle}>Perkart Pulse</Text>
               <Text style={styles.cardSub}>
                 Access global failure data and safety intelligence before moving forward.
               </Text>
-
               <View style={styles.cardFooter}>
                 <View style={styles.ghostBtn}>
                   <Text style={styles.ghostBtnText}>Open Pulse →</Text>
@@ -258,8 +282,6 @@ export default function Home() {
             </BlurView>
           </PressableCard>
         </Animated.View>
-
-        
 
         {/* ── TAGLINE ── */}
         <Animated.View
@@ -271,11 +293,87 @@ export default function Home() {
         </Animated.View>
       </ScrollView>
 
+      {/* ── CONSENT MODAL ── */}
+      <Modal visible={showConsent} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <BlurView intensity={80} tint="dark" style={StyleSheet.absoluteFill} />
+          <Animated.View
+            entering={FadeInUp.duration(400).springify()}
+            style={styles.tutorialCard}
+          >
+            <View style={styles.tutorialIconWrap}>
+              <Text style={styles.tutorialIcon}>📋</Text>
+            </View>
+
+            <Text style={styles.tutorialStep}>BEFORE YOU BEGIN</Text>
+            <Text style={styles.tutorialTitle}>Terms & Privacy</Text>
+            <Text style={styles.tutorialText}>
+              Please review our legal documents before continuing.
+            </Text>
+
+            {/* Legal link buttons */}
+            <View style={styles.legalLinks}>
+              <Pressable
+                style={styles.legalLinkBtn}
+                onPress={() => openLegal("/terms")}
+              >
+                <Text style={styles.legalLinkText}>Terms & Conditions →</Text>
+              </Pressable>
+              <Pressable
+                style={styles.legalLinkBtn}
+                onPress={() => openLegal("/privacy-policy")}
+              >
+                <Text style={styles.legalLinkText}>Privacy Policy →</Text>
+              </Pressable>
+              <Pressable
+                style={styles.legalLinkBtn}
+                onPress={() => openLegal("/disclaimer")}
+              >
+                <Text style={styles.legalLinkText}>Disclaimer →</Text>
+              </Pressable>
+            </View>
+
+            {/* Checkbox */}
+            <Pressable
+              style={styles.checkboxRow}
+              onPress={() => setAgreed(!agreed)}
+            >
+              <View style={[styles.checkbox, agreed && styles.checkboxChecked]}>
+                {agreed && <Check size={12} color="#000" strokeWidth={3} />}
+              </View>
+              <Text style={styles.checkboxLabel}>
+                I have read and agree to the{" "}
+                <Text style={{ color: "rgba(255,255,255,0.7)" }}>Terms & Conditions</Text>
+                {", "}
+                <Text style={{ color: "rgba(255,255,255,0.7)" }}>Privacy Policy</Text>
+                {" and "}
+                <Text style={{ color: "rgba(255,255,255,0.7)" }}>Disclaimer</Text>.
+              </Text>
+            </Pressable>
+
+            {/* CTA */}
+            <Pressable
+              style={[styles.startBtn, !agreed && styles.startBtnDisabled]}
+              onPress={handleConsent}
+              disabled={!agreed}
+            >
+              <Text style={[styles.startText, !agreed && { color: "rgba(0,0,0,0.35)" }]}>
+                I Agree & Continue
+              </Text>
+            </Pressable>
+
+            <Text style={[styles.skipText, { marginTop: 14, fontSize: 11, lineHeight: 16, textAlign: "center" }]}>
+              Perkart is intended for users aged 18+.{"\n"}
+              Platform outputs are for informational purposes only.
+            </Text>
+          </Animated.View>
+        </View>
+      </Modal>
+
       {/* ── TUTORIAL MODAL ── */}
       <Modal visible={showTutorial} transparent animationType="fade">
         <View style={styles.modalOverlay}>
           <BlurView intensity={80} tint="dark" style={StyleSheet.absoluteFill} />
-
           <Animated.View
             entering={FadeInUp.duration(400).springify()}
             style={styles.tutorialCard}
@@ -313,10 +411,7 @@ export default function Home() {
 
 // ─── Styles ────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#080808",
-  },
+  container: { flex: 1, backgroundColor: "#080808" },
 
   ambientGlow: {
     position: "absolute",
@@ -484,9 +579,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.1,
   },
 
-  cardFooter: {
-    marginTop: 24,
-  },
+  cardFooter: { marginTop: 24 },
 
   primaryBtn: {
     height: 48,
@@ -520,7 +613,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
 
-  // ── Unified Search
   searchDivider: {
     flexDirection: "row",
     alignItems: "center",
@@ -584,7 +676,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
 
-  // ── Tagline
   taglineWrap: {
     paddingHorizontal: 24,
     marginTop: 20,
@@ -606,7 +697,6 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
 
-  // ── Tutorial modal
   modalOverlay: {
     flex: 1,
     justifyContent: "flex-end",
@@ -662,8 +752,64 @@ const styles = StyleSheet.create({
     color: "rgba(255,255,255,0.45)",
     textAlign: "center",
     lineHeight: 23,
-    marginBottom: 28,
+    marginBottom: 16,
     maxWidth: "88%",
+  },
+
+  legalLinks: {
+    width: "100%",
+    gap: 8,
+    marginBottom: 20,
+  },
+
+  legalLinkBtn: {
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    backgroundColor: "rgba(255,255,255,0.04)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+  },
+
+  legalLinkText: {
+    color: "rgba(255,255,255,0.6)",
+    fontSize: 14,
+    fontWeight: "600",
+    textAlign: "center",
+  },
+
+  checkboxRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+    width: "100%",
+    marginBottom: 20,
+  },
+
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: "rgba(255,255,255,0.2)",
+    backgroundColor: "rgba(255,255,255,0.03)",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+    marginTop: 1,
+  },
+
+  checkboxChecked: {
+    backgroundColor: "#FFFFFF",
+    borderColor: "#FFFFFF",
+  },
+
+  checkboxLabel: {
+    flex: 1,
+    color: "rgba(255,255,255,0.4)",
+    fontSize: 13,
+    lineHeight: 19,
+    fontWeight: "500",
   },
 
   startBtn: {
@@ -673,6 +819,10 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
+  },
+
+  startBtnDisabled: {
+    backgroundColor: "rgba(255,255,255,0.12)",
   },
 
   startText: {

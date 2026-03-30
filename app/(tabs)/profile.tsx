@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
@@ -5,36 +6,36 @@ import {
   Bell,
   ChevronRight,
   CreditCard,
+  FileText,
+  HelpCircle,
+  Info,
+  Lock,
   LogOut,
+  Receipt,
   Settings,
   ShieldCheck,
+  Star,
   User,
-  Info,
-  FileText,
-  Lock,
-  HelpCircle,
-  Star
 } from "lucide-react-native";
 import React, { useEffect, useState } from "react";
 import {
+  ActivityIndicator,
+  Dimensions,
   Image,
+  Linking,
+  Modal,
   Pressable,
   ScrollView,
   StatusBar,
   StyleSheet,
   Text,
   View,
-  Modal,
-  Dimensions,
-  Linking,
-  ActivityIndicator
 } from "react-native";
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { getUserProfile, logout } from "../services/api";
 import BurgerNav from "../../components/bottomnav";
+import { getUserProfile, logout } from "../services/api";
 
 const { width } = Dimensions.get("window");
 
@@ -51,7 +52,10 @@ interface UserStats {
   searches: number;
   insights: number;
   ideas: number;
-  riskChecks: number;
+  risk_checks: number;
+  subscription_tier: string;
+  daily_searches_used: number;
+  daily_searches_remaining: number | null;
 }
 
 export default function ProfileScreen() {
@@ -72,7 +76,6 @@ export default function ProfileScreen() {
       const visited = await AsyncStorage.getItem("profile_first");
       if (!visited) setShowTutorial(true);
 
-      // Load real stats
       await loadStats(data);
     };
     load();
@@ -81,40 +84,39 @@ export default function ProfileScreen() {
   const loadStats = async (profileData: UserProfile | null) => {
     try {
       setStatsLoading(true);
+
+      const token = await AsyncStorage.getItem("token");
       const userId =
         (await AsyncStorage.getItem("user_id")) ??
         (await AsyncStorage.getItem("userId")) ??
-        (await AsyncStorage.getItem("id")) ??
         profileData?.id;
 
-      if (!userId) {
-        setStats({ searches: 0, insights: 0, ideas: 0, riskChecks: 0 });
+      if (!userId || !token) {
+        setStats(null);
         return;
       }
 
-      const res = await fetch(`${API_URL}/users/${userId}/stats`);
+      const res = await fetch(`${API_URL}/users/${userId}/stats`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
       if (res.ok) {
         const data = await res.json();
         setStats({
-          searches: data.searches ?? data.total_searches ?? 0,
-          insights: data.insights ?? data.insights_generated ?? 0,
-          ideas: data.ideas ?? data.ideas_explored ?? 0,
-          riskChecks: data.risk_checks ?? data.riskChecks ?? 0,
+          searches: data.searches ?? 0,
+          insights: data.insights ?? 0,
+          ideas: data.ideas ?? 0,
+          risk_checks: data.risk_checks ?? 0,           // ← correct field name
+          subscription_tier: data.subscription_tier ?? "free",
+          daily_searches_used: data.daily_searches_used ?? 0,
+          daily_searches_remaining: data.daily_searches_remaining ?? null,
         });
       } else {
-        // Fallback: count from AsyncStorage activity log
-        const activityRaw = await AsyncStorage.getItem("user_activity");
-        const activity = activityRaw ? JSON.parse(activityRaw) : {};
-        setStats({
-          searches: activity.searches ?? 0,
-          insights: activity.insights ?? 0,
-          ideas: activity.ideas ?? 0,
-          riskChecks: activity.riskChecks ?? 0,
-        });
+        setStats(null);
       }
     } catch (err) {
       console.log("Stats load error:", err);
-      setStats({ searches: 0, insights: 0, ideas: 0, riskChecks: 0 });
+      setStats(null);
     } finally {
       setStatsLoading(false);
     }
@@ -154,8 +156,13 @@ export default function ProfileScreen() {
     { label: "Searches", val: stats ? formatStat(stats.searches) : "—" },
     { label: "Insights", val: stats ? formatStat(stats.insights) : "—" },
     { label: "Ideas", val: stats ? formatStat(stats.ideas) : "—" },
-    { label: "Risk Checks", val: stats ? formatStat(stats.riskChecks) : "—" },
+    { label: "Risk Checks", val: stats ? formatStat(stats.risk_checks) : "—" },
   ];
+
+  // Show daily searches remaining for free tier
+  const showDailyLimit =
+    stats?.subscription_tier === "free" &&
+    stats?.daily_searches_remaining !== null;
 
   return (
     <View style={styles.container}>
@@ -189,24 +196,77 @@ export default function ProfileScreen() {
           </View>
           <Text style={styles.nameText}>{profile?.company || "Your Company"}</Text>
           <Text style={styles.roleText}>{profile?.designation || "Member"}</Text>
+
+          {/* Subscription tier badge */}
+          {stats?.subscription_tier && stats.subscription_tier !== "free" && (
+            <View style={styles.tierBadge}>
+              <Text style={styles.tierText}>
+                {stats.subscription_tier.toUpperCase()}
+              </Text>
+            </View>
+          )}
         </Animated.View>
 
         {/* ── YOUR IMPACT ── */}
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>YOUR IMPACT</Text>
+          <View style={styles.sectionTitleRow}>
+            <Text style={styles.sectionLabel}>YOUR IMPACT</Text>
+            {statsLoading && (
+              <ActivityIndicator size="small" color="#333" />
+            )}
+          </View>
+
           {statsLoading ? (
             <View style={styles.statsLoadingWrap}>
               <ActivityIndicator size="small" color="#444" />
             </View>
           ) : (
-            <View style={styles.statsGrid}>
-              {statsData.map((item, i) => (
-                <View key={i} style={styles.statCard}>
-                  <Text style={styles.statValue}>{item.val}</Text>
-                  <Text style={styles.statLabel}>{item.label}</Text>
-                </View>
-              ))}
-            </View>
+            <>
+              <View style={styles.statsGrid}>
+                {statsData.map((item, i) => (
+                  <View key={i} style={styles.statCard}>
+                    <Text style={styles.statValue}>{item.val}</Text>
+                    <Text style={styles.statLabel}>{item.label}</Text>
+                  </View>
+                ))}
+              </View>
+
+              {/* Daily search limit bar for free users */}
+              {showDailyLimit && (
+                <Animated.View
+                  entering={FadeInDown.delay(200).duration(400)}
+                  style={styles.dailyLimitCard}
+                >
+                  <View style={styles.dailyLimitHeader}>
+                    <Text style={styles.dailyLimitLabel}>Daily Searches</Text>
+                    <Text style={styles.dailyLimitCount}>
+                      {stats.daily_searches_used} / 10
+                    </Text>
+                  </View>
+                  <View style={styles.progressTrack}>
+                    <View
+                      style={[
+                        styles.progressFill,
+                        {
+                          width: `${Math.min((stats.daily_searches_used / 10) * 100, 100)}%`,
+                          backgroundColor:
+                            stats.daily_searches_used >= 10
+                              ? "#EF4444"
+                              : stats.daily_searches_used >= 7
+                              ? "#FBBF24"
+                              : "#34D399",
+                        },
+                      ]}
+                    />
+                  </View>
+                  <Text style={styles.dailyLimitSub}>
+                    {stats.daily_searches_remaining === 0
+                      ? "Daily limit reached — upgrade for unlimited searches"
+                      : `${stats.daily_searches_remaining} searches remaining today`}
+                  </Text>
+                </Animated.View>
+              )}
+            </>
           )}
         </View>
 
@@ -216,7 +276,41 @@ export default function ProfileScreen() {
         </View>
         <View style={styles.menuContainer}>
           <MenuItem icon={User} label="Personal Details" path="/personal" />
-          <MenuItem icon={CreditCard} label="Subscription Plans" path="/plans" />
+
+          {/* Subscription Plans */}
+          <Pressable
+            onPress={() => {
+              Haptics.selectionAsync();
+              router.push("/(tabs)/plans" as any);
+            }}
+            style={styles.menuItem}
+          >
+            <View style={styles.menuLeft}>
+              <View style={styles.menuIconBox}>
+                <CreditCard size={18} color="#FFF" />
+              </View>
+              <Text style={styles.menuText}>Subscription Plans</Text>
+            </View>
+            <ChevronRight size={16} color="#333" />
+          </Pressable>
+
+          {/* Purchase History */}
+          <Pressable
+            onPress={() => {
+              Haptics.selectionAsync();
+              router.push("/(tabs)/purchasehistory" as any);
+            }}
+            style={styles.menuItem}
+          >
+            <View style={styles.menuLeft}>
+              <View style={styles.menuIconBox}>
+                <Receipt size={18} color="#FFF" />
+              </View>
+              <Text style={styles.menuText}>Purchase History</Text>
+            </View>
+            <ChevronRight size={16} color="#333" />
+          </Pressable>
+
           <MenuItem icon={Bell} label="Notifications" path="/notifications" />
           <MenuItem icon={Settings} label="Settings" path="/settings" isLast />
         </View>
@@ -227,6 +321,7 @@ export default function ProfileScreen() {
         </View>
         <View style={styles.menuContainer}>
           <MenuItem icon={Lock} label="Privacy Policy" path="/privacy-policy" />
+          <MenuItem icon={FileText} label="Disclaimer" path="/disclaimer" />
           <MenuItem icon={FileText} label="Terms of Service" path="/terms" isLast />
         </View>
 
@@ -354,9 +449,7 @@ const styles = StyleSheet.create({
   },
 
   heroSection: { marginTop: 40, alignItems: "center" },
-
   avatarWrapper: { position: "relative", marginBottom: 20 },
-
   avatar: { width: 100, height: 100, borderRadius: 32, backgroundColor: "#111" },
 
   verifiedBadge: {
@@ -384,7 +477,30 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
 
+  tierBadge: {
+    marginTop: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    borderRadius: 20,
+    backgroundColor: "rgba(255,255,255,0.07)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.12)",
+  },
+  tierText: {
+    color: "#FFF",
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 2,
+  },
+
   section: { paddingHorizontal: 24, marginTop: 40 },
+
+  sectionTitleRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 4,
+  },
 
   sectionHeaderRow: { paddingHorizontal: 24, marginTop: 30, marginBottom: 12 },
 
@@ -433,6 +549,49 @@ const styles = StyleSheet.create({
     marginTop: 4,
     textTransform: "uppercase",
     letterSpacing: 0.5,
+  },
+
+  // Daily limit
+  dailyLimitCard: {
+    marginTop: 12,
+    padding: 18,
+    borderRadius: 20,
+    backgroundColor: "#0A0A0A",
+    borderWidth: 1,
+    borderColor: "#151515",
+  },
+  dailyLimitHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 10,
+  },
+  dailyLimitLabel: {
+    color: "#555",
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 0.5,
+    textTransform: "uppercase",
+  },
+  dailyLimitCount: {
+    color: "#FFF",
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  progressTrack: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "#1A1A1A",
+    overflow: "hidden",
+    marginBottom: 10,
+  },
+  progressFill: {
+    height: "100%",
+    borderRadius: 2,
+  },
+  dailyLimitSub: {
+    color: "#444",
+    fontSize: 12,
+    fontWeight: "500",
   },
 
   menuContainer: {
@@ -518,9 +677,7 @@ const styles = StyleSheet.create({
   },
 
   dotContainer: { flexDirection: "row", gap: 6 },
-
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#333" },
-
   activeDot: { width: 18, backgroundColor: "#FFF" },
 
   nextBtn: {

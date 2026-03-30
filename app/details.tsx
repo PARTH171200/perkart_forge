@@ -1,10 +1,9 @@
 import { BlurView } from "expo-blur";
-import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
-import * as Location from "expo-location";
 import { LinearGradient } from "expo-linear-gradient";
+import * as Location from "expo-location";
 import { useRouter } from "expo-router";
-import { Camera, MapPin, Phone, User, Briefcase, Cpu } from "lucide-react-native";
+import { Briefcase, Camera, Cpu, MapPin, Phone, User } from "lucide-react-native";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
@@ -12,14 +11,13 @@ import {
   Dimensions,
   Image,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StatusBar,
   StyleSheet,
   Text,
   TextInput,
-  View,
+  View
 } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -28,7 +26,7 @@ import {
   CLOUDINARY_UPLOAD_PRESET,
   CLOUDINARY_URL,
   upsertUserProfile,
-} from "../app/services/api";
+} from "./services/api";
 
 const { width } = Dimensions.get("window");
 

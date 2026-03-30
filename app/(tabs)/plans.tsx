@@ -2,15 +2,18 @@ import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   ArrowLeft,
   Check,
-  ChevronRight,
   Crown,
   Lock,
   Star,
   Zap,
   Building2,
+  CheckCircle,
+  Clock,
+  Shield,
 } from "lucide-react-native";
 import React, { useEffect, useState } from "react";
 import {
@@ -29,19 +32,19 @@ import {
   Platform,
   Linking,
 } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
+import Animated, { FadeInDown, FadeIn, ZoomIn } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   initConnection,
-  fetchProducts,
-  requestPurchase,
+  getSubscriptions,
+  requestSubscription,
   purchaseUpdatedListener,
   purchaseErrorListener,
   finishTransaction,
   getActiveSubscriptions,
   type Purchase,
   type PurchaseError,
-  type ProductSubscription,
+  type Subscription,
 } from "react-native-iap";
 
 const { width } = Dimensions.get("window");
@@ -97,14 +100,149 @@ const iconMap: Record<string, any> = {
   pro: Crown,
 };
 
-// ─── Enterprise Form Modal ─────────────────────────────────────────────────
-const EnterpriseModal = ({
-  visible,
+// ─── Payment Status Modal ──────────────────────────────────────────────────
+type PaymentStatus = "processing" | "verifying" | "success" | "failed" | null;
+
+const PaymentStatusModal = ({
+  status,
+  planName,
   onClose,
 }: {
-  visible: boolean;
+  status: PaymentStatus;
+  planName: string;
   onClose: () => void;
 }) => {
+  if (!status) return null;
+
+  const configs = {
+    processing: {
+      icon: null,
+      spinner: true,
+      title: "Processing Payment",
+      subtitle: "Please wait while Apple processes your payment...",
+      color: "#FBBF24",
+      showBtn: false,
+    },
+    verifying: {
+      icon: null,
+      spinner: true,
+      title: "Verifying Purchase",
+      subtitle: "Confirming your subscription with Apple...",
+      color: "#60A5FA",
+      showBtn: false,
+    },
+    success: {
+      icon: "✓",
+      spinner: false,
+      title: "Payment Successful!",
+      subtitle: `Welcome to ${planName}! Your subscription is now active.`,
+      color: "#34D399",
+      showBtn: true,
+    },
+    failed: {
+      icon: "✕",
+      spinner: false,
+      title: "Payment Failed",
+      subtitle: "Something went wrong. Please try again.",
+      color: "#EF4444",
+      showBtn: true,
+    },
+  };
+
+  const config = configs[status];
+
+  return (
+    <Modal visible transparent animationType="fade">
+      <View style={paymentStyles.overlay}>
+        <BlurView intensity={90} tint="dark" style={StyleSheet.absoluteFill} />
+        <Animated.View entering={ZoomIn.duration(300)} style={paymentStyles.card}>
+
+          <View style={[paymentStyles.iconWrap, { borderColor: `${config.color}33`, backgroundColor: `${config.color}11` }]}>
+            {config.spinner ? (
+              <ActivityIndicator size="large" color={config.color} />
+            ) : (
+              <Text style={[paymentStyles.iconText, { color: config.color }]}>
+                {config.icon}
+              </Text>
+            )}
+          </View>
+
+          {(status === "processing" || status === "verifying") && (
+            <Animated.View entering={FadeIn.duration(400)} style={paymentStyles.steps}>
+              <StatusStep label="Connecting to App Store" done={true} color="#34D399" />
+              <StatusStep label="Processing payment" done={status === "verifying"} active={status === "processing"} color="#FBBF24" />
+              <StatusStep label="Verifying subscription" done={false} active={status === "verifying"} color="#60A5FA" />
+            </Animated.View>
+          )}
+
+          {status === "success" && (
+            <Animated.View entering={FadeIn.delay(200).duration(400)} style={paymentStyles.successDetails}>
+              <View style={paymentStyles.successRow}>
+                <Shield size={14} color="#34D399" />
+                <Text style={paymentStyles.successRowText}>Subscription activated</Text>
+              </View>
+              <View style={paymentStyles.successRow}>
+                <CheckCircle size={14} color="#34D399" />
+                <Text style={paymentStyles.successRowText}>All features unlocked</Text>
+              </View>
+              <View style={paymentStyles.successRow}>
+                <Clock size={14} color="#34D399" />
+                <Text style={paymentStyles.successRowText}>Auto-renews yearly</Text>
+              </View>
+            </Animated.View>
+          )}
+
+          <Text style={paymentStyles.title}>{config.title}</Text>
+          <Text style={paymentStyles.subtitle}>{config.subtitle}</Text>
+
+          {config.showBtn && (
+            <Pressable
+              style={[paymentStyles.btn, { backgroundColor: config.color }]}
+              onPress={onClose}
+            >
+              <Text style={paymentStyles.btnText}>
+                {status === "success" ? "Start Exploring →" : "Try Again"}
+              </Text>
+            </Pressable>
+          )}
+
+          {(status === "processing" || status === "verifying") && (
+            <Text style={paymentStyles.securityNote}>🔒 Secured by Apple Pay</Text>
+          )}
+        </Animated.View>
+      </View>
+    </Modal>
+  );
+};
+
+const StatusStep = ({
+  label, done, active, color,
+}: {
+  label: string; done: boolean; active?: boolean; color: string;
+}) => (
+  <View style={paymentStyles.step}>
+    <View style={[
+      paymentStyles.stepDot,
+      done && { backgroundColor: "#34D399" },
+      active && { backgroundColor: color, borderColor: color },
+      !done && !active && { backgroundColor: "transparent", borderColor: "#333" },
+    ]}>
+      {done && <Check size={8} color="#000" strokeWidth={3} />}
+      {active && <ActivityIndicator size="small" color="#000" style={{ transform: [{ scale: 0.5 }] }} />}
+    </View>
+    <Text style={[
+      paymentStyles.stepLabel,
+      done && { color: "#34D399" },
+      active && { color },
+      !done && !active && { color: "#444" },
+    ]}>
+      {label}
+    </Text>
+  </View>
+);
+
+// ─── Enterprise Form Modal ─────────────────────────────────────────────────
+const EnterpriseModal = ({ visible, onClose }: { visible: boolean; onClose: () => void }) => {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [company, setCompany] = useState("");
@@ -116,7 +254,6 @@ const EnterpriseModal = ({
       Alert.alert("Missing Info", "Please fill in name, email, and company.");
       return;
     }
-
     setSubmitting(true);
     try {
       const res = await fetch("https://api.perkart.in/api/enterprise-inquiry", {
@@ -124,23 +261,13 @@ const EnterpriseModal = ({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, email, company, message }),
       });
-
       if (res.ok) {
-        Alert.alert(
-          "Request Sent! ✅",
-          "Our team will reach out to you within 24 hours.",
-          [{ text: "OK", onPress: onClose }]
-        );
+        Alert.alert("Request Sent! ✅", "Our team will reach out to you within 24 hours.", [{ text: "OK", onPress: onClose }]);
         setName(""); setEmail(""); setCompany(""); setMessage("");
-      } else {
-        throw new Error("Server error");
-      }
+      } else throw new Error("Server error");
     } catch (err) {
-      // Fallback: open mail client
       const subject = encodeURIComponent("Enterprise Plan Inquiry - Perkart");
-      const body = encodeURIComponent(
-        `Name: ${name}\nEmail: ${email}\nCompany: ${company}\nMessage: ${message}`
-      );
+      const body = encodeURIComponent(`Name: ${name}\nEmail: ${email}\nCompany: ${company}\nMessage: ${message}`);
       Linking.openURL(`mailto:support@perkart.in?subject=${subject}&body=${body}`);
       onClose();
     } finally {
@@ -150,14 +277,10 @@ const EnterpriseModal = ({
 
   return (
     <Modal visible={visible} transparent animationType="slide">
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={{ flex: 1 }}
-      >
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
         <View style={modalStyles.overlay}>
           <BlurView intensity={80} tint="dark" style={StyleSheet.absoluteFill} />
           <View style={modalStyles.card}>
-            {/* Header */}
             <View style={modalStyles.header}>
               <View>
                 <Text style={modalStyles.title}>Enterprise Plan</Text>
@@ -167,49 +290,17 @@ const EnterpriseModal = ({
                 <Text style={modalStyles.closeBtnText}>✕</Text>
               </Pressable>
             </View>
-
             <Text style={modalStyles.desc}>
               Get a fully tailored innovation intelligence solution for your organisation. Our team will reach out within 24 hours.
             </Text>
-
-            {/* Form */}
             <View style={modalStyles.form}>
-              <EnterpriseInput
-                placeholder="Full Name *"
-                value={name}
-                onChangeText={setName}
-              />
-              <EnterpriseInput
-                placeholder="Work Email *"
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-              />
-              <EnterpriseInput
-                placeholder="Company Name *"
-                value={company}
-                onChangeText={setCompany}
-              />
-              <EnterpriseInput
-                placeholder="Tell us about your needs (optional)"
-                value={message}
-                onChangeText={setMessage}
-                multiline
-                numberOfLines={3}
-              />
+              <EnterpriseInput placeholder="Full Name *" value={name} onChangeText={setName} />
+              <EnterpriseInput placeholder="Work Email *" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+              <EnterpriseInput placeholder="Company Name *" value={company} onChangeText={setCompany} />
+              <EnterpriseInput placeholder="Tell us about your needs (optional)" value={message} onChangeText={setMessage} multiline numberOfLines={3} />
             </View>
-
-            <Pressable
-              style={[modalStyles.submitBtn, submitting && { opacity: 0.6 }]}
-              onPress={handleSubmit}
-              disabled={submitting}
-            >
-              {submitting ? (
-                <ActivityIndicator color="#000" />
-              ) : (
-                <Text style={modalStyles.submitText}>Send Request →</Text>
-              )}
+            <Pressable style={[modalStyles.submitBtn, submitting && { opacity: 0.6 }]} onPress={handleSubmit} disabled={submitting}>
+              {submitting ? <ActivityIndicator color="#000" /> : <Text style={modalStyles.submitText}>Send Request →</Text>}
             </Pressable>
           </View>
         </View>
@@ -221,10 +312,7 @@ const EnterpriseModal = ({
 const EnterpriseInput = ({ multiline, ...props }: any) => (
   <TextInput
     {...props}
-    style={[
-      modalStyles.input,
-      multiline && { height: 80, textAlignVertical: "top", paddingTop: 12 },
-    ]}
+    style={[modalStyles.input, multiline && { height: 80, textAlignVertical: "top", paddingTop: 12 }]}
     placeholderTextColor="rgba(255,255,255,0.25)"
     multiline={multiline}
   />
@@ -240,21 +328,12 @@ const FeatureRow = ({ text, included }: { text: string; included: boolean }) => 
     ) : (
       <Lock size={10} color="#333" />
     )}
-    <Text style={[styles.featureText, { color: included ? "#888" : "#333" }]}>
-      {text}
-    </Text>
+    <Text style={[styles.featureText, { color: included ? "#888" : "#333" }]}>{text}</Text>
   </View>
 );
 
 // ─── Plan Card ─────────────────────────────────────────────────────────────
-const PlanCard = ({
-  plan,
-  index,
-  activePlanId,
-  storeProduct,
-  onSubscribe,
-  purchasing,
-}: any) => {
+const PlanCard = ({ plan, index, activePlanId, storeProduct, onSubscribe, purchasing }: any) => {
   const isBestValue = plan.type === "pro";
   const isActive = activePlanId === plan.id;
   const IconComponent = iconMap[plan.type] || Zap;
@@ -262,37 +341,28 @@ const PlanCard = ({
   const displayPrice = storeProduct?.localizedPrice ?? plan.price;
 
   return (
-    <Animated.View
-      entering={FadeInDown.delay(index * 100)}
-      style={styles.cardWrapper}
-    >
-      <BlurView
-        intensity={isBestValue ? 40 : 10}
-        tint="dark"
-        style={[styles.cardContainer, isBestValue && styles.proCard]}
-      >
+    <Animated.View entering={FadeInDown.delay(index * 100)} style={styles.cardWrapper}>
+      <BlurView intensity={isBestValue ? 40 : 10} tint="dark" style={[styles.cardContainer, isBestValue && styles.proCard]}>
+        {isBestValue && (
+          <View style={styles.bestValueBadge}>
+            <Text style={styles.bestValueText}>BEST VALUE</Text>
+          </View>
+        )}
         <View style={styles.cardHeader}>
           <View style={styles.iconCircle}>
             <IconComponent size={18} color={isBestValue ? "#FFF" : "#555"} />
           </View>
-          <Text style={[styles.planLabel, isBestValue && { color: "#FFF" }]}>
-            {plan.name}
-          </Text>
+          <Text style={[styles.planLabel, isBestValue && { color: "#FFF" }]}>{plan.name}</Text>
         </View>
-
         <View style={styles.priceContainer}>
-          <Text style={styles.priceAmount}>
-            {isFree ? "FREE" : displayPrice}
-          </Text>
-          {!isFree && <Text style={styles.duration}>/MO</Text>}
+          <Text style={styles.priceAmount}>{isFree ? "FREE" : displayPrice}</Text>
+          {!isFree && <Text style={styles.duration}>/YR</Text>}
         </View>
-
         <View style={styles.featureList}>
           {plan.features.map((f: any, i: number) => (
             <FeatureRow key={i} text={f.text} included={f.included} />
           ))}
         </View>
-
         <Pressable
           disabled={isActive || purchasing}
           onPress={() => {
@@ -306,21 +376,9 @@ const PlanCard = ({
             (isActive || purchasing) && { opacity: 0.5 },
           ]}
         >
-          {purchasing ? (
-            <ActivityIndicator
-              size="small"
-              color={isBestValue ? "#000" : "#FFF"}
-            />
-          ) : (
-            <Text
-              style={[
-                styles.ctaText,
-                isBestValue ? { color: "#000" } : { color: "#FFF" },
-              ]}
-            >
-              {isActive ? "✓ Current Plan" : isFree ? "Continue Free" : "Subscribe"}
-            </Text>
-          )}
+          <Text style={[styles.ctaText, isBestValue ? { color: "#000" } : { color: "#FFF" }]}>
+            {isActive ? "✓ Current Plan" : isFree ? "Continue Free" : "Subscribe"}
+          </Text>
         </Pressable>
       </BlurView>
     </Animated.View>
@@ -331,10 +389,11 @@ const PlanCard = ({
 export default function PlansScreen() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
-  const [purchasing, setPurchasing] = useState(false);
   const [activePlanId, setActivePlanId] = useState<string>("free");
-  const [storeProducts, setStoreProducts] = useState<Record<string, ProductSubscription>>({});
+  const [storeProducts, setStoreProducts] = useState<Record<string, Subscription>>({});
   const [showEnterprise, setShowEnterprise] = useState(false);
+  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>(null);
+  const [purchasingPlanName, setPurchasingPlanName] = useState("");
 
   useEffect(() => {
     setupIAP();
@@ -344,6 +403,7 @@ export default function PlansScreen() {
     try {
       await initConnection();
 
+      // ── Check active subscriptions ──
       const activeSubs = await getActiveSubscriptions([]);
       for (const sub of activeSubs) {
         if (sub.productId === PRODUCT_IDS.pro) {
@@ -354,13 +414,12 @@ export default function PlansScreen() {
         }
       }
 
-      const products = await fetchProducts({
-        skus: [PRODUCT_IDS.premium, PRODUCT_IDS.pro],
-        type: "subs",
-      });
+      // ── Fetch subscription products (not fetchProducts) ──
+      const skus = [PRODUCT_IDS.premium, PRODUCT_IDS.pro];
+      const products = await getSubscriptions({ skus });
 
-      const productMap: Record<string, ProductSubscription> = {};
-      (products as ProductSubscription[]).forEach((p: any) => {
+      const productMap: Record<string, Subscription> = {};
+      products.forEach((p: any) => {
         if (p.productId === PRODUCT_IDS.premium) productMap["premium"] = p;
         if (p.productId === PRODUCT_IDS.pro) productMap["pro"] = p;
       });
@@ -379,63 +438,108 @@ export default function PlansScreen() {
     }
     if (!plan.productId) return;
 
-    setPurchasing(true);
+    setPurchasingPlanName(plan.name);
+    setPaymentStatus("processing");
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
-    const purchaseUpdateSub = purchaseUpdatedListener(
-      async (purchase: Purchase) => {
+    // ── Listeners FIRST ──
+    const purchaseUpdateSub = purchaseUpdatedListener(async (purchase: Purchase) => {
+      try {
+        if (purchase.productId !== plan.productId) return;
+
+        setPaymentStatus("verifying");
+        await finishTransaction({ purchase, isConsumable: false });
+
+        // Notify backend
         try {
-          await finishTransaction({ purchase, isConsumable: false });
-          setActivePlanId(plan.id);
-          Alert.alert(
-            "Success! 🎉",
-            `You are now on the ${plan.name}!`,
-            [{ text: "OK", onPress: () => router.back() }]
-          );
-        } catch (err) {
-          console.log("Finish transaction error:", err);
-        } finally {
-          setPurchasing(false);
-          purchaseUpdateSub.remove();
-          purchaseErrorSub.remove();
+          const userId = await AsyncStorage.getItem("user_id");
+          const token = await AsyncStorage.getItem("token");
+          if (userId && token) {
+            await fetch("http://api.perkart.in/api/subscriptions/activate", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify({
+                plan_type: plan.type,
+                product_id: purchase.productId,
+                transaction_id: purchase.transactionId,
+              }),
+            });
+          }
+        } catch (backendErr) {
+          console.log("Backend activation error:", backendErr);
         }
+
+        setActivePlanId(plan.id);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        setPaymentStatus("success");
+      } catch (err) {
+        console.log("Finish transaction error:", err);
+        setPaymentStatus("failed");
+      } finally {
+        purchaseUpdateSub.remove();
+        purchaseErrorSub.remove();
       }
-    );
+    });
 
     const purchaseErrorSub = purchaseErrorListener((error: PurchaseError) => {
-      console.log("Purchase error:", error);
+      console.log("Purchase error code:", error.code, "message:", error.message);
+
       const cancelled =
         String(error.code) === "E_USER_CANCELLED" ||
-        error.message?.includes("cancel");
-      if (!cancelled) {
-        Alert.alert("Purchase Failed", error.message || "Something went wrong.");
+        error.message?.toLowerCase().includes("cancel");
+
+      if (cancelled) {
+        setPaymentStatus(null);
+      } else {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        setPaymentStatus("failed");
       }
-      setPurchasing(false);
+
       purchaseUpdateSub.remove();
       purchaseErrorSub.remove();
     });
 
+    // ── requestSubscription — correct for subscription products in v14 ──
     try {
-      await requestPurchase({
-        type: "subs",
-        request: {
-          ios: {
-            sku: plan.productId,
-            andDangerouslyFinishTransactionAutomatically: false,
-          },
-        },
+      await requestSubscription({
+        sku: plan.productId,
+        andDangerouslyFinishTransactionAutomaticallyIOS: false,
       });
     } catch (err: any) {
-      console.log("Request purchase error:", err);
-      setPurchasing(false);
+      console.log("Request subscription error:", err);
+
+      const cancelled =
+        String(err.code) === "E_USER_CANCELLED" ||
+        err.message?.toLowerCase().includes("cancel");
+
+      if (!cancelled) {
+        setPaymentStatus("failed");
+      } else {
+        setPaymentStatus(null);
+      }
+
       purchaseUpdateSub.remove();
       purchaseErrorSub.remove();
     }
   };
 
+  const handlePaymentClose = () => {
+    if (paymentStatus === "success") {
+      setPaymentStatus(null);
+      router.back();
+    } else {
+      setPaymentStatus(null);
+    }
+  };
+
   if (loading) {
     return (
-      <View style={{ flex: 1, backgroundColor: "#000", justifyContent: "center" }}>
+      <View style={{ flex: 1, backgroundColor: "#000", justifyContent: "center", alignItems: "center", gap: 16 }}>
         <ActivityIndicator size="large" color="#FFF" />
+        <Text style={{ color: "rgba(255,255,255,0.3)", fontSize: 14 }}>Loading plans...</Text>
       </View>
     );
   }
@@ -443,12 +547,8 @@ export default function PlansScreen() {
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" />
-
       <View style={StyleSheet.absoluteFill}>
-        <LinearGradient
-          colors={["#0A0A0A", "#000"]}
-          style={StyleSheet.absoluteFill}
-        />
+        <LinearGradient colors={["#0A0A0A", "#000"]} style={StyleSheet.absoluteFill} />
         <View style={styles.ambientLight} />
       </View>
 
@@ -461,15 +561,10 @@ export default function PlansScreen() {
           <View style={{ width: 40 }} />
         </View>
 
-        <ScrollView
-          contentContainerStyle={{ paddingBottom: 60 }}
-          showsVerticalScrollIndicator={false}
-        >
+        <ScrollView contentContainerStyle={{ paddingBottom: 60 }} showsVerticalScrollIndicator={false}>
           <View style={styles.hero}>
             <Text style={styles.heroTitle}>Choose your{"\n"}power.</Text>
-            <Text style={styles.heroSub}>
-              Unlock the full potential of Perkart.
-            </Text>
+            <Text style={styles.heroSub}>Unlock the full potential of Perkart.</Text>
           </View>
 
           <View style={styles.list}>
@@ -481,21 +576,13 @@ export default function PlansScreen() {
                 activePlanId={activePlanId}
                 storeProduct={storeProducts[plan.type]}
                 onSubscribe={handleSubscribe}
-                purchasing={purchasing}
+                purchasing={paymentStatus === "processing" || paymentStatus === "verifying"}
               />
             ))}
 
-            {/* ── ENTERPRISE CARD ── */}
-            <Animated.View
-              entering={FadeInDown.delay(PLANS.length * 100)}
-              style={styles.cardWrapper}
-            >
-              <Pressable
-                onPress={() => {
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                  setShowEnterprise(true);
-                }}
-              >
+            {/* Enterprise Card */}
+            <Animated.View entering={FadeInDown.delay(PLANS.length * 100)} style={styles.cardWrapper}>
+              <Pressable onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); setShowEnterprise(true); }}>
                 <BlurView intensity={10} tint="dark" style={styles.enterpriseCard}>
                   <View style={styles.cardHeader}>
                     <View style={styles.iconCircle}>
@@ -503,248 +590,106 @@ export default function PlansScreen() {
                     </View>
                     <Text style={styles.planLabel}>ENTERPRISE PLAN</Text>
                   </View>
-
                   <View style={styles.priceContainer}>
                     <Text style={styles.priceAmount}>₹60,000</Text>
                     <Text style={styles.duration}>/CUSTOM</Text>
                   </View>
-
                   <View style={styles.featureList}>
-                    {[
-                      "Full platform access",
-                      "Dedicated account manager",
-                      "Custom integrations",
-                      "Priority support",
-                    ].map((f, i) => (
+                    {["Full platform access", "Dedicated account manager", "Custom integrations", "Priority support"].map((f, i) => (
                       <FeatureRow key={i} text={f} included={true} />
                     ))}
                   </View>
-
                   <View style={[styles.cta, styles.ctaEnterprise]}>
-                    <Text style={[styles.ctaText, { color: "#FFF" }]}>
-                      Contact Us →
-                    </Text>
+                    <Text style={[styles.ctaText, { color: "#FFF" }]}>Contact Us →</Text>
                   </View>
                 </BlurView>
               </Pressable>
             </Animated.View>
           </View>
 
+          <View style={styles.securityBadge}>
+            <Text style={styles.securityText}>🔒 Payments secured by Apple</Text>
+          </View>
           <Text style={styles.legalText}>
-            Subscriptions auto-renew monthly. Cancel anytime in App Store
-            settings. Payment charged to your Apple ID account.
+            Subscriptions auto-renew yearly. Cancel anytime in App Store settings.{"\n"}
+            Payment charged to your Apple ID account.
           </Text>
         </ScrollView>
       </SafeAreaView>
 
-      {/* Enterprise Form Modal */}
-      <EnterpriseModal
-        visible={showEnterprise}
-        onClose={() => setShowEnterprise(false)}
-      />
+      <PaymentStatusModal status={paymentStatus} planName={purchasingPlanName} onClose={handlePaymentClose} />
+      <EnterpriseModal visible={showEnterprise} onClose={() => setShowEnterprise(false)} />
     </View>
   );
 }
 
-// ─── Modal Styles ──────────────────────────────────────────────────────────
-const modalStyles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    justifyContent: "flex-end",
-  },
-  card: {
-    backgroundColor: "#0F0F0F",
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    padding: 28,
-    paddingBottom: 40,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: 14,
-  },
-  title: {
-    color: "#FFF",
-    fontSize: 22,
-    fontWeight: "800",
-    letterSpacing: -0.5,
-  },
-  subtitle: {
-    color: "#555",
-    fontSize: 13,
-    marginTop: 4,
-    fontWeight: "500",
-  },
-  closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: "rgba(255,255,255,0.06)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  closeBtnText: {
-    color: "#888",
-    fontSize: 14,
-  },
-  desc: {
-    color: "rgba(255,255,255,0.4)",
-    fontSize: 14,
-    lineHeight: 21,
-    marginBottom: 24,
-  },
-  form: { gap: 12, marginBottom: 20 },
-  input: {
-    backgroundColor: "rgba(255,255,255,0.04)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    color: "#FFF",
-    fontSize: 15,
-  },
-  submitBtn: {
-    height: 56,
-    borderRadius: 18,
-    backgroundColor: "#FFF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  submitText: {
-    color: "#000",
-    fontSize: 15,
-    fontWeight: "700",
-  },
+// ─── Styles ────────────────────────────────────────────────────────────────
+const paymentStyles = StyleSheet.create({
+  overlay: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 24 },
+  card: { width: "100%", backgroundColor: "#0F0F0F", borderRadius: 28, padding: 28, alignItems: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.08)" },
+  iconWrap: { width: 80, height: 80, borderRadius: 24, borderWidth: 1, alignItems: "center", justifyContent: "center", marginBottom: 20 },
+  iconText: { fontSize: 32, fontWeight: "700" },
+  title: { color: "#FFF", fontSize: 20, fontWeight: "800", letterSpacing: -0.5, textAlign: "center", marginBottom: 8 },
+  subtitle: { color: "rgba(255,255,255,0.4)", fontSize: 14, textAlign: "center", lineHeight: 21, marginBottom: 24, maxWidth: "85%" },
+  steps: { width: "100%", gap: 12, marginBottom: 20 },
+  step: { flexDirection: "row", alignItems: "center", gap: 12 },
+  stepDot: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
+  stepLabel: { fontSize: 14, fontWeight: "500" },
+  successDetails: { width: "100%", gap: 10, marginBottom: 20, padding: 16, borderRadius: 16, backgroundColor: "rgba(52,211,153,0.06)", borderWidth: 1, borderColor: "rgba(52,211,153,0.15)" },
+  successRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  successRowText: { color: "#34D399", fontSize: 13, fontWeight: "600" },
+  btn: { width: "100%", height: 52, borderRadius: 14, alignItems: "center", justifyContent: "center", marginBottom: 8 },
+  btnText: { color: "#000", fontSize: 15, fontWeight: "700" },
+  securityNote: { color: "rgba(255,255,255,0.2)", fontSize: 12, marginTop: 4 },
 });
 
-// ─── Main Styles ───────────────────────────────────────────────────────────
+const modalStyles = StyleSheet.create({
+  overlay: { flex: 1, justifyContent: "flex-end" },
+  card: { backgroundColor: "#0F0F0F", borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 28, paddingBottom: 40, borderWidth: 1, borderColor: "rgba(255,255,255,0.08)" },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14 },
+  title: { color: "#FFF", fontSize: 22, fontWeight: "800", letterSpacing: -0.5 },
+  subtitle: { color: "#555", fontSize: 13, marginTop: 4, fontWeight: "500" },
+  closeBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.06)", alignItems: "center", justifyContent: "center" },
+  closeBtnText: { color: "#888", fontSize: 14 },
+  desc: { color: "rgba(255,255,255,0.4)", fontSize: 14, lineHeight: 21, marginBottom: 24 },
+  form: { gap: 12, marginBottom: 20 },
+  input: { backgroundColor: "rgba(255,255,255,0.04)", borderWidth: 1, borderColor: "rgba(255,255,255,0.08)", borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, color: "#FFF", fontSize: 15 },
+  submitBtn: { height: 56, borderRadius: 18, backgroundColor: "#FFF", alignItems: "center", justifyContent: "center" },
+  submitText: { color: "#000", fontSize: 15, fontWeight: "700" },
+});
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000" },
-  ambientLight: {
-    position: "absolute",
-    top: -150,
-    alignSelf: "center",
-    width: width,
-    height: 400,
-    backgroundColor: "rgba(255,255,255,0.02)",
-    borderRadius: 200,
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    height: 60,
-  },
-  headerTitle: {
-    color: "#FFF",
-    fontSize: 12,
-    fontWeight: "800",
-    letterSpacing: 3,
-    opacity: 0.5,
-  },
+  ambientLight: { position: "absolute", top: -150, alignSelf: "center", width: width, height: 400, backgroundColor: "rgba(255,255,255,0.02)", borderRadius: 200 },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, height: 60 },
+  headerTitle: { color: "#FFF", fontSize: 12, fontWeight: "800", letterSpacing: 3, opacity: 0.5 },
   backBtn: { width: 40, height: 40, justifyContent: "center" },
   hero: { paddingHorizontal: 30, marginTop: 40, marginBottom: 40 },
-  heroTitle: {
-    color: "#FFF",
-    fontSize: 48,
-    fontWeight: "800",
-    letterSpacing: -2,
-    lineHeight: 48,
-  },
+  heroTitle: { color: "#FFF", fontSize: 48, fontWeight: "800", letterSpacing: -2, lineHeight: 48 },
   heroSub: { color: "#555", fontSize: 16, marginTop: 12, fontWeight: "500" },
   list: { paddingHorizontal: 20, gap: 16 },
   cardWrapper: { borderRadius: 32, overflow: "hidden" },
-  cardContainer: {
-    padding: 24,
-    borderRadius: 32,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.05)",
-  },
-  proCard: {
-    backgroundColor: "rgba(255,255,255,0.03)",
-    borderColor: "rgba(255,255,255,0.15)",
-  },
-  enterpriseCard: {
-    padding: 24,
-    borderRadius: 32,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-    backgroundColor: "rgba(255,255,255,0.02)",
-  },
-  cardHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    marginBottom: 20,
-  },
-  iconCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "rgba(255,255,255,0.05)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  planLabel: {
-    color: "#555",
-    fontSize: 13,
-    fontWeight: "700",
-    letterSpacing: 1,
-    textTransform: "uppercase",
-  },
-  priceContainer: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    marginBottom: 25,
-  },
-  priceAmount: {
-    color: "#FFF",
-    fontSize: 38,
-    fontWeight: "800",
-    letterSpacing: -1,
-  },
+  cardContainer: { padding: 24, borderRadius: 32, borderWidth: 1, borderColor: "rgba(255,255,255,0.05)" },
+  proCard: { backgroundColor: "rgba(255,255,255,0.03)", borderColor: "rgba(255,255,255,0.15)" },
+  enterpriseCard: { padding: 24, borderRadius: 32, borderWidth: 1, borderColor: "rgba(255,255,255,0.08)", backgroundColor: "rgba(255,255,255,0.02)" },
+  bestValueBadge: { alignSelf: "flex-end", backgroundColor: "#FFF", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, marginBottom: 12 },
+  bestValueText: { color: "#000", fontSize: 10, fontWeight: "800", letterSpacing: 1 },
+  cardHeader: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 20 },
+  iconCircle: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.05)", alignItems: "center", justifyContent: "center" },
+  planLabel: { color: "#555", fontSize: 13, fontWeight: "700", letterSpacing: 1, textTransform: "uppercase" },
+  priceContainer: { flexDirection: "row", alignItems: "baseline", marginBottom: 25 },
+  priceAmount: { color: "#FFF", fontSize: 38, fontWeight: "800", letterSpacing: -1 },
   duration: { color: "#444", fontSize: 12, fontWeight: "700", marginLeft: 4 },
   featureList: { gap: 12, marginBottom: 30 },
   featureRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  checkIcon: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: "#111",
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  checkIcon: { width: 18, height: 18, borderRadius: 9, backgroundColor: "#111", alignItems: "center", justifyContent: "center" },
   featureText: { fontSize: 14, fontWeight: "500" },
-  cta: {
-    height: 56,
-    borderRadius: 18,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  ctaStandard: {
-    backgroundColor: "#111",
-    borderWidth: 1,
-    borderColor: "#222",
-  },
+  cta: { height: 56, borderRadius: 18, justifyContent: "center", alignItems: "center" },
+  ctaStandard: { backgroundColor: "#111", borderWidth: 1, borderColor: "#222" },
   ctaPro: { backgroundColor: "#FFF" },
-  ctaEnterprise: {
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
-  },
+  ctaEnterprise: { backgroundColor: "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" },
   ctaText: { fontSize: 15, fontWeight: "700" },
-  legalText: {
-    color: "#333",
-    fontSize: 11,
-    textAlign: "center",
-    paddingHorizontal: 30,
-    marginTop: 20,
-    lineHeight: 16,
-  },
+  securityBadge: { alignItems: "center", marginTop: 24, marginBottom: 8 },
+  securityText: { color: "rgba(255,255,255,0.2)", fontSize: 12, fontWeight: "500" },
+  legalText: { color: "#333", fontSize: 11, textAlign: "center", paddingHorizontal: 30, marginTop: 8, lineHeight: 16 },
 });

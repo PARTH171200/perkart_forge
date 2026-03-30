@@ -1,5 +1,6 @@
 import { BlurView } from "expo-blur";
 import React, { useState, useRef, useCallback } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   View,
   Text,
@@ -45,10 +46,15 @@ const sendMessage = async (
   conversation_id: string,
   message: string
 ): Promise<ChatResponse> => {
+  const token = await AsyncStorage.getItem("token");
+
   const response = await axios.post<ChatResponse>(
     `${BASE_URL}/chat`,
     { conversation_id: Number(conversation_id), message },
-    { timeout: 60000 }
+    {
+      timeout: 60000,
+      headers: { Authorization: `Bearer ${token}` },
+    }
   );
   return response.data;
 };

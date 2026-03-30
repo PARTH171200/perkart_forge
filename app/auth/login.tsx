@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
@@ -20,7 +21,6 @@ import {
   View,
 } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import * as api from "../services/api";
 
@@ -103,6 +103,11 @@ export default function Login() {
     }
   };
 
+  const handleForgotPassword = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    router.push("/auth/forget-password");
+  };
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" />
@@ -166,6 +171,14 @@ export default function Login() {
                 </Pressable>
               }
             />
+
+            {/* Forgot Password */}
+            <Pressable
+              onPress={handleForgotPassword}
+              style={styles.forgotPasswordWrap}
+            >
+              <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
+            </Pressable>
 
             {/* Toggles */}
             <View style={styles.togglesContainer}>
@@ -289,10 +302,21 @@ const styles = StyleSheet.create({
 
   inputText: { flex: 1, marginLeft: 10, color: "#FFF", fontSize: 16 },
 
+  // ── Forgot Password ──
+  forgotPasswordWrap: {
+    alignSelf: "flex-end",
+    marginTop: -8,
+    marginBottom: 20,
+  },
+  forgotPasswordText: {
+    color: "rgba(255,255,255,0.45)",
+    fontSize: 13,
+    fontWeight: "500",
+  },
+
   togglesContainer: {
     gap: 12,
     marginBottom: 20,
-    marginTop: 4,
   },
 
   toggleRow: {

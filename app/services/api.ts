@@ -109,6 +109,65 @@ export async function getUserId() {
 }
 
 /* ======================================================
+   FORGOT PASSWORD
+====================================================== */
+
+// Step 1 — Send OTP to email
+export async function sendForgotPasswordOtp(email: string) {
+  const res = await fetch(`${BASE_URL}/auth/forgot-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(data?.message || "Failed to send OTP");
+  }
+
+  return data;
+}
+
+// Step 2 — Verify OTP
+export async function verifyForgotPasswordOtp(email: string, otp: string) {
+  const res = await fetch(`${BASE_URL}/auth/verify-otp`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, otp }),
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(data?.message || "Invalid or expired OTP");
+  }
+
+  return data;
+}
+
+// Step 3 — Reset password with verified OTP
+export async function resetPassword(
+  email: string,
+  otp: string,
+  newPassword: string
+) {
+  const res = await fetch(`${BASE_URL}/auth/reset-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, otp, new_password: newPassword }),
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(data?.message || "Failed to reset password");
+  }
+
+  return data;
+}
+
+/* ======================================================
    USER PROFILE
 ====================================================== */
 
@@ -192,7 +251,7 @@ export async function generateAnalyze({
     body: JSON.stringify({
       prompt,
       image_url,
-      user_id, // ✅ SEND USER ID
+      user_id,
     }),
   });
 
@@ -250,5 +309,15 @@ export async function getConversationMessages(
 ) {
   return authFetch(`/ai/messages/${conversation_id}`, {
     method: "GET",
+  });
+}
+
+
+export async function startPulseSession(
+  news_id: number
+) {
+  return authFetch("/ai/start-news-session", {
+    method: "POST",
+    body: JSON.stringify({ news_id }),
   });
 }
